@@ -26,6 +26,7 @@
 #include <gtest/gtest.h>
 #include <rclcpp/rclcpp.hpp>
 #include <std_msgs/msg/bool.hpp>
+#include <std_srvs/srv/trigger.hpp>
 
 #include "goal_strategy/goal.h"
 
@@ -178,6 +179,16 @@ TEST_F(GoalStratNodeTest, AdvertisesGrabFlipDropService)
 }
 #endif
 
+TEST_F(GoalStratNodeTest, AdvertisesStartRecalageService)
+{
+    bool found = false;
+    for (const auto& [name, types] : node_->get_service_names_and_types())
+    {
+        found = found || name.find("start_recalage") != std::string::npos;
+    }
+    EXPECT_TRUE(found) << "GoalStrat must advertise the start_recalage service";
+}
+
 // ---------------------------------------------------------------------------
 // State machine: tirette starts the match (kept last — it drives the node to RUN)
 // ---------------------------------------------------------------------------
@@ -228,6 +239,33 @@ TEST_F(GoalStratNodeTest, TiretteTransitionsToRun)
 
     EXPECT_TRUE(reached_run);
     EXPECT_EQ(node_->getState(), GoalStrat::State::RUN);
+}
+
+// The recalage is only possible before the match (runs after TiretteTransitionsToRun: state RUN)
+TEST_F(GoalStratNodeTest, RecalageRefusedDuringTheMatch)
+{
+    ASSERT_EQ(node_->getState(), GoalStrat::State::RUN);
+
+    auto client_node = std::make_shared<rclcpp::Node>("recalage_test_client");
+    auto client = client_node->create_client<std_srvs::srv::Trigger>("start_recalage");
+    rclcpp::executors::SingleThreadedExecutor exec;
+    exec.add_node(node_);
+    exec.add_node(client_node);
+
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    while (!client->service_is_ready() && std::chrono::steady_clock::now() < deadline)
+    {
+        exec.spin_some(std::chrono::milliseconds(50));
+    }
+    ASSERT_TRUE(client->service_is_ready());
+
+    auto future = client->async_send_request(std::make_shared<std_srvs::srv::Trigger::Request>());
+    ASSERT_EQ(exec.spin_until_future_complete(future, std::chrono::seconds(3)),
+              rclcpp::FutureReturnCode::SUCCESS);
+    const auto response = future.get();
+    EXPECT_FALSE(response->success);
+    EXPECT_NE(response->message.find("only before the match"), std::string::npos)
+      << response->message;
 }
 
 // ---------------------------------------------------------------------------

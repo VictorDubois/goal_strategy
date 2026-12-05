@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <math.h>
+#include <mutex>
 #include <memory>
 #include <stdint.h>
 #include <stdio.h>
@@ -38,8 +39,11 @@
 #include "krabi_msgs/msg/caisses_sides.hpp"
 #include "krabi_msgs/msg/servos_cmd.hpp"
 #include "krabi_msgs/msg/strat_movement.hpp"
+#include "krabi_msgs/srv/correct_pose.hpp"
 #include "krabi_msgs/srv/grab_flip_drop.hpp"
+#include <std_srvs/srv/trigger.hpp>
 
+#include "goal_strategy/goal_logic.h"
 #include "goal_strategy/publisherCreator.h"
 #include "goal_strategy/subscriptionCreator.h"
 #include "krabilib/pose.h"
@@ -91,6 +95,7 @@ private:
     void chooseEffector(bool enable = true);
     void abortAction();
     void alignWithAngle(Angle a_angle);
+    void alignWithAngle(Angle a_angle, Position a_position);
     bool alignWithAngleWithTimeout(Angle angle);
     void goToNextMission();
     void setMaxSpeedAtArrival();
@@ -116,6 +121,22 @@ private:
     void stopLinear();
     void startLinear();
     void recalage_bordure();
+
+    // ---- Recalage sur bordures, before the match (src/goal/recalage.cpp) ----
+    void initRecalage();
+    void startRecalageCallback(const std::shared_ptr<std_srvs::srv::Trigger::Request> request,
+                               std::shared_ptr<std_srvs::srv::Trigger::Response> response);
+    bool handleRecalageRequest();
+    bool recalageSequence();
+    bool recalageSurBordure(goal_logic::Wall a_wall, double a_clearance, bool a_reverse = true);
+    bool pushUntilContact(bool a_reverse);
+    bool alignInPlace(Angle a_angle);
+    bool goToPosition(Position a_target, int a_gear, double a_timeout);
+    bool correctPose(double a_coordinate, bool a_x_axis, Angle a_heading);
+    void holdPosition();
+    bool sleepUnlessMatch(double a_seconds);
+    bool recalageFail(const std::string& a_reason);
+
     void checkStopMatch();
     bool checkFunnyAction();
 
@@ -173,7 +194,7 @@ private:
     bool isArrivedAt(Etape* a_etape);
     bool isCurrentEtapeTheGoal();
 
-    State m_state = State::RUN;
+    std::atomic<State> m_state{ State::RUN }; // also read by the services
     Distance m_dist_to_goal;
     bool m_state_msg_displayed;
 #ifdef YEAR_2025
@@ -225,7 +246,14 @@ private:
     rclcpp::Time m_moving_timeout_deadline;
     bool m_funny_action_counted;
     krabi_msgs::msg::StratMovement m_strat_mvnt;
-    bool m_tirette;
+    // The robot boots without the tirette: the match only starts once the tirette was seen
+    // inserted, then removed (krabi_gpio filters the contact bounces). Written by updateTirette().
+    std::atomic<bool> m_tirette{ true }; // true = removed
+    std::atomic<bool> m_tirette_inserted{ false };
+    bool matchStarted() const
+    {
+        return m_tirette_inserted && m_tirette;
+    }
     float m_vacuum_level;
     int m_vacuum_state;
     bool m_all_done_do_funny = false;
@@ -263,4 +291,16 @@ private:
     bool m_thermometer_move_timeout = false;
     bool m_garde_manger_orient_timeout = false;
     bool m_caisse_orient_timeout = false;
+
+    // ---- Recalage sur bordures, before the match ----
+    double m_start_x = 0., m_start_y = 0., m_start_theta = 0.; // where the recalage brings the robot back
+    bool m_use_lidar_loc = false;                              // AMCL owns map -> odom
+    std::atomic<bool> m_recalage_requested{ false };
+    std::atomic<bool> m_recalage_busy{ false };
+    std::atomic<bool> m_recalage_failed{ false }; // the last recalage failed (diagnostics)
+    std::mutex m_recalage_mutex;
+    std::string m_recalage_error; // first error of the current recalage, and last failure cause
+    rclcpp::CallbackGroup::SharedPtr m_recalage_cb_group;
+    rclcpp::Client<krabi_msgs::srv::CorrectPose>::SharedPtr m_correct_pose_client;
+    rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr m_start_recalage_srv;
 };

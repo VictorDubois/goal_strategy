@@ -62,4 +62,28 @@ float maxSpeedAtArrival(Etape::EtapeType type);
  */
 bool isParkedAt(const Position& cur, const std::vector<Position>& spots, Distance radius);
 
+/// Table borders, in the map frame (origin at the centre of the table, 3 m x 2 m)
+enum class Wall
+{
+    X_MIN, // x = -1.5
+    X_MAX, // x = +1.5
+    Y_MIN, // y = -1.0
+    Y_MAX  // y = +1.0
+};
+
+/// What the robot knows once pressed against a wall
+struct WallContact
+{
+    Angle heading;     ///< base_link heading in map: perpendicular to the wall
+    double coordinate; ///< base_link x (X_MIN/X_MAX) or y (Y_MIN/Y_MAX) in map
+    bool x_axis;       ///< true if @p coordinate is x
+};
+
+/**
+ * @brief Pose of the robot when it touches @p wall.
+ * @param reverse true: the back of the robot touches the wall, false: the front
+ * @param offset  distance from the wheel axis centre to the face that touches the wall
+ */
+WallContact wallContact(Wall wall, bool reverse, double offset);
+
 } // namespace goal_logic

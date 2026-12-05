@@ -22,6 +22,8 @@ using goal_logic::isParkedAt;
 using goal_logic::isWithinReach;
 using goal_logic::maxSpeedAtArrival;
 using goal_logic::straightLineTarget;
+using goal_logic::Wall;
+using goal_logic::wallContact;
 
 namespace
 {
@@ -165,6 +167,48 @@ TEST(IsParkedAt, FalseWhenNoSpots)
 TEST(IsParkedAt, TrueWhenAnyOfSeveralSpotsMatches)
 {
     EXPECT_TRUE(isParkedAt(pos(0, 0), { pos(5.0, 5.0), pos(0.1, 0.1) }, Distance(0.5)));
+}
+
+// ---------------------------------------------------------------------------
+// wallContact (recalage bordure)
+// ---------------------------------------------------------------------------
+
+TEST(WallContact, BackToLowXWallFacesInsideTheTable)
+{
+    const auto c = wallContact(Wall::X_MIN, true, 0.1);
+    EXPECT_TRUE(c.x_axis);
+    EXPECT_NEAR(c.coordinate, -1.4, 1e-9);
+    EXPECT_NEAR(static_cast<double>(c.heading), 0., 1e-9); // facing +x
+}
+
+TEST(WallContact, BackToHighXWallFacesInsideTheTable)
+{
+    const auto c = wallContact(Wall::X_MAX, true, 0.1);
+    EXPECT_TRUE(c.x_axis);
+    EXPECT_NEAR(c.coordinate, 1.4, 1e-9);
+    EXPECT_NEAR(std::abs(static_cast<double>(c.heading)), M_PI, 1e-9); // facing -x
+}
+
+TEST(WallContact, BackToYWalls)
+{
+    const auto low = wallContact(Wall::Y_MIN, true, 0.1);
+    EXPECT_FALSE(low.x_axis);
+    EXPECT_NEAR(low.coordinate, -0.9, 1e-9);
+    EXPECT_NEAR(static_cast<double>(low.heading), M_PI / 2, 1e-9); // facing +y
+
+    const auto high = wallContact(Wall::Y_MAX, true, 0.1);
+    EXPECT_FALSE(high.x_axis);
+    EXPECT_NEAR(high.coordinate, 0.9, 1e-9);
+    EXPECT_NEAR(static_cast<double>(high.heading), -M_PI / 2, 1e-9); // facing -y
+}
+
+TEST(WallContact, FrontContactFacesTheWallAtTheSameCoordinate)
+{
+    const auto back = wallContact(Wall::X_MIN, true, 0.1);
+    const auto front = wallContact(Wall::X_MIN, false, 0.1);
+    EXPECT_DOUBLE_EQ(back.coordinate, front.coordinate);
+    EXPECT_NEAR(
+      std::abs(static_cast<double>(AngleTools::diffAngle(back.heading, front.heading))), M_PI, 1e-9);
 }
 
 int main(int argc, char** argv)

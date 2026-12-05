@@ -26,6 +26,19 @@ Notes:
 
 <img width="1301" height="805" alt="rosgraph_editor_goalstrat" src="https://github.com/user-attachments/assets/9aab83fc-d9cc-45fe-bbb5-e99c101bc6aa" />
 
+# Recalage bordure (before the match)
+
+Optional. Before the tirette is pulled, the robot can push its back against two walls of the table to correct its pose (`map -> odom`, through the `correct_pose` service of `map_odom_publisher`, in [main_strategy](https://github.com/VictorDubois/main-strategy)), then come back to its start pose. See `src/goal/recalage.cpp`.
+
+- Request it with the service `start_recalage` (`std_srvs/srv/Trigger`, button "RECALAGE BORDURE" of krabi_gui). It is accepted in `WAIT_TIRETTE_IN` and `WAIT_TIRETTE` (before or after the init), and refused during the init, during the match, if one is running, or with `use_lidar_loc` (AMCL owns `map -> odom`)
+- Sequence: blue = wall X_MIN then Y_MIN, yellow = Y_MIN then X_MAX; each time align, push until the robot stops moving, correct the pose, move 10 cm away from the wall. Then go back to the start pose (`start_pose.x/y/theta`, from `xRobotPos`/`yRobotPos`/`zRobotOrientation`)
+- A correction bigger than 15 cm or 20 degrees is refused (wrong wall, robot badly placed)
+- If the tirette is inserted then pulled meanwhile, the recalage stops and the match starts
+- The result is in the logs and in the diagnostics ("Recalage bordure failed: ..."). The robot then holds its position until the tirette is pulled
+- In simulation, use `hold_tirette:=True` (krabi_bringup) to have the time to call the service, then `pull_tirette`
+
+The robot boots without the tirette: the match only starts once the tirette was seen inserted, then removed.
+
 # Outputs
 
 ## strat_movement

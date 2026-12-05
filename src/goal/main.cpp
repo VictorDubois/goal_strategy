@@ -241,9 +241,19 @@ void GoalStrat::printCurrentAction()
  */
 void GoalStrat::alignWithAngle(Angle a_angle)
 {
+    alignWithAngle(a_angle, m_strat_graph->getEtapeEnCours()->getPosition());
+}
+
+/**
+ * @brief Align the robot with the specified angle, while staying at a_position
+ *
+ * @param a_angle angle to align with
+ * @param a_position position to stay at (the current Etape's, or the robot's to turn in place)
+ */
+void GoalStrat::alignWithAngle(Angle a_angle, Position goal_position)
+{
     RCLCPP_DEBUG_STREAM(this->get_logger(), "orientToAngle " << a_angle << std::endl);
     m_goal_pose.setAngle(a_angle);
-    Position goal_position = m_strat_graph->getEtapeEnCours()->getPosition();
     m_goal_pose.setX(goal_position.getX());
     m_goal_pose.setY(goal_position.getY());
     geometry_msgs::msg::PoseStamped l_posestamped;
@@ -676,6 +686,8 @@ GoalStrat::GoalStrat()
         &GoalStrat::grabFlipDropCallback, this, std::placeholders::_1, std::placeholders::_2));
 #endif
 
+    initRecalage(); // recalage sur bordures (src/goal/recalage.cpp)
+
     m_timer = this->create_wall_timer(100ms, std::bind(&GoalStrat::loop, this));
 }
 
@@ -773,6 +785,7 @@ void GoalStrat::updateDigitalReads([[maybe_unused]] std_msgs::msg::Byte::SharedP
 void GoalStrat::updateTirette(std_msgs::msg::Bool::SharedPtr tirette)
 {
     m_tirette = tirette->data;
+    m_tirette_inserted = m_tirette_inserted || !tirette->data;
 }
 
 /**
@@ -1496,6 +1509,11 @@ void GoalStrat::loop()
     switch (m_state)
     {
     case State::WAIT_TIRETTE_IN:
+        // Recalage requested (optional): blocking, like the other movements
+        if (handleRecalageRequest())
+        {
+            break;
+        }
         RCLCPP_INFO_STREAM(this->get_logger(), "Waiting for tirette to be in" << std::endl);
         if (!m_tirette)
         {
@@ -1518,6 +1536,10 @@ void GoalStrat::loop()
         m_state = State::WAIT_TIRETTE;
         break;
     case State::WAIT_TIRETTE:
+        if (handleRecalageRequest())
+        {
+            break;
+        }
         RCLCPP_INFO_STREAM(this->get_logger(), "Waiting for tirette to be out" << std::endl);
 
         if (m_state == State::WAIT_TIRETTE && m_tirette && m_remainig_time > rclcpp::Duration(1, 0))
@@ -1613,6 +1635,18 @@ void GoalStrat::produce_diagnostics(diagnostic_updater::DiagnosticStatusWrapper&
     {
         stat.summary(diagnostic_msgs::msg::DiagnosticStatus::WARN,
                      "Timeout while orienting towards the caisse");
+        l_message_sent = true;
+    }
+    else if (m_recalage_busy)
+    {
+        stat.summary(diagnostic_msgs::msg::DiagnosticStatus::OK, "Recalage bordure in progress");
+        l_message_sent = true;
+    }
+    else if (m_recalage_failed)
+    {
+        std::lock_guard<std::mutex> l_lock(m_recalage_mutex);
+        stat.summary(diagnostic_msgs::msg::DiagnosticStatus::WARN,
+                     "Recalage bordure failed: " + m_recalage_error);
         l_message_sent = true;
     }
     else if (m_state == State::ALL_DONE)

@@ -53,4 +53,18 @@ bool isParkedAt(const Position& cur, const std::vector<Position>& spots, Distanc
     return false;
 }
 
+WallContact wallContact(Wall wall, bool reverse, double offset)
+{
+    const bool x_axis = wall == Wall::X_MIN || wall == Wall::X_MAX;
+    // +1 for the walls at the negative side (X_MIN, Y_MIN): the table is on their positive side
+    const double sign = (wall == Wall::X_MIN || wall == Wall::Y_MIN) ? 1. : -1.;
+    // Heading that points from the wall to the inside of the table
+    const double inward = x_axis ? (sign > 0 ? 0. : M_PI) : sign * M_PI / 2;
+    // Back to the wall: facing the inside of the table. Front to the wall: facing the wall.
+    const Angle heading = AngleTools::wrapAngle(Angle(reverse ? inward : inward + M_PI));
+    // The wall is at +-1.5 (x) or +-1 (y); base_link stays @p offset inside the table
+    const double coordinate = -sign * (x_axis ? 1.5 : 1.) + sign * offset;
+    return { heading, coordinate, x_axis };
+}
+
 } // namespace goal_logic
