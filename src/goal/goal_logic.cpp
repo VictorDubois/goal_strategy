@@ -67,4 +67,65 @@ WallContact wallContact(Wall wall, bool reverse, double offset)
     return { heading, coordinate, x_axis };
 }
 
+std::pair<Wall, Wall> recalageWalls(bool is_blue)
+{
+    return is_blue ? std::make_pair(Wall::X_MIN, Wall::Y_MIN)
+                   : std::make_pair(Wall::Y_MIN, Wall::X_MAX);
+}
+
+ContactDetector::ContactDetector(const Position& start,
+                                 double time,
+                                 double min_travel,
+                                 double still_dist,
+                                 double still_time)
+  : m_start(start)
+  , m_reference(start)
+  , m_reference_time(time)
+  , m_min_travel(min_travel)
+  , m_still_dist(still_dist)
+  , m_still_time(still_time)
+{
+}
+
+bool ContactDetector::update(const Position& position, double time)
+{
+    m_travel = (position - m_start).getNorme();
+    m_has_moved = m_has_moved || m_travel >= m_min_travel;
+    if ((position - m_reference).getNorme() > m_still_dist)
+    {
+        // Still moving: the stillness is measured from here
+        m_reference = position;
+        m_reference_time = time;
+        return false;
+    }
+    return m_has_moved && (time - m_reference_time) >= m_still_time;
+}
+
+CorrectionCheck checkCorrection(double measured,
+                                double coordinate,
+                                Angle expected_heading,
+                                Angle current_heading,
+                                double max_distance,
+                                double max_angle,
+                                double* distance_error,
+                                double* angle_error)
+{
+    const double l_distance = std::abs(measured - coordinate);
+    const double l_angle
+      = std::abs(static_cast<double>(AngleTools::diffAngle(expected_heading, current_heading)));
+    if (distance_error)
+    {
+        *distance_error = l_distance;
+    }
+    if (angle_error)
+    {
+        *angle_error = l_angle;
+    }
+    if (l_distance > max_distance)
+    {
+        return CorrectionCheck::TOO_FAR;
+    }
+    return l_angle > max_angle ? CorrectionCheck::TOO_ROTATED : CorrectionCheck::OK;
+}
+
 } // namespace goal_logic

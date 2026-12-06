@@ -119,7 +119,6 @@ bool GoalStrat::handleRecalageRequest()
  */
 bool GoalStrat::recalageSequence()
 {
-    using goal_logic::Wall;
     {
         std::lock_guard<std::mutex> l_lock(m_recalage_mutex);
         m_recalage_error.clear();
@@ -134,8 +133,7 @@ bool GoalStrat::recalageSequence()
     m_strat_mvnt.max_speed_at_arrival = 0.f;
 
     // The order of the walls limits the rotations: the two starts do not have the same heading
-    const Wall l_first_wall = m_is_blue ? Wall::X_MIN : Wall::Y_MIN;
-    const Wall l_second_wall = m_is_blue ? Wall::Y_MIN : Wall::X_MAX;
+    const auto [l_first_wall, l_second_wall] = goal_logic::recalageWalls(m_is_blue);
     const Position l_start{ Distance(m_start_x), Distance(m_start_y) };
     const double l_distance_to_start = (m_current_pose.getPosition() - l_start).getNorme();
 
@@ -200,10 +198,17 @@ bool GoalStrat::recalageSurBordure(goal_logic::Wall a_wall, double a_clearance, 
     updateCurrentPose();
     const double l_measured = l_contact.x_axis ? static_cast<double>(m_current_pose.getPosition().getX())
                                                : static_cast<double>(m_current_pose.getPosition().getY());
-    const double l_distance_error = std::abs(l_measured - l_contact.coordinate);
-    const double l_angle_error = std::abs(
-      static_cast<double>(AngleTools::diffAngle(l_contact.heading, m_current_pose.getAngle())));
-    if (l_distance_error > MAX_CORRECTION_DIST || l_angle_error > MAX_CORRECTION_ANGLE)
+    double l_distance_error = 0.;
+    double l_angle_error = 0.;
+    const auto l_check = goal_logic::checkCorrection(l_measured,
+                                                     l_contact.coordinate,
+                                                     l_contact.heading,
+                                                     m_current_pose.getAngle(),
+                                                     MAX_CORRECTION_DIST,
+                                                     MAX_CORRECTION_ANGLE,
+                                                     &l_distance_error,
+                                                     &l_angle_error);
+    if (l_check != goal_logic::CorrectionCheck::OK)
     {
         char l_reason[96];
         snprintf(l_reason,
@@ -243,10 +248,11 @@ bool GoalStrat::pushUntilContact(bool a_reverse)
                               : krabi_msgs::msg::StratMovement::FORWARD;
 
     updateCurrentPose();
-    const Position l_start = m_current_pose.getPosition();
-    Position l_ref = l_start;
-    rclcpp::Time l_ref_time = this->now();
-    bool l_has_moved = false;
+    goal_logic::ContactDetector l_detector(m_current_pose.getPosition(),
+                                           this->now().seconds(),
+                                           MIN_PUSH_DIST,
+                                           STILL_DIST,
+                                           STILL_TIME);
     const auto l_deadline = this->now() + rclcpp::Duration::from_seconds(PUSH_TIMEOUT);
 
     while (this->now() < l_deadline && !matchStarted())
@@ -258,20 +264,15 @@ bool GoalStrat::pushUntilContact(bool a_reverse)
         {
             return recalageFail("odometry lost (no transform)");
         }
-        const Position l_pose = m_current_pose.getPosition();
-        l_has_moved = l_has_moved || (l_pose - l_start).getNorme() >= MIN_PUSH_DIST;
-        if ((l_pose - l_ref).getNorme() > STILL_DIST)
+        if (l_detector.update(m_current_pose.getPosition(), this->now().seconds()))
         {
-            l_ref = l_pose; // still moving: measure the stillness from here
-            l_ref_time = this->now();
-        }
-        else if (l_has_moved && (this->now() - l_ref_time).seconds() >= STILL_TIME)
-        {
-            RCLCPP_INFO(this->get_logger(), "Recalage: contact (robot still)");
+            RCLCPP_INFO(this->get_logger(),
+                        "Recalage: contact (robot still, after %.0f mm of travel)",
+                        l_detector.travel() * 1000.);
             return true;
         }
     }
-    return recalageFail(l_has_moved ? "no contact with the wall"
+    return recalageFail(l_detector.hasMoved() ? "no contact with the wall"
                                     : "the robot did not move while pushing (already against the "
                                       "wall? wheels blocked? motors not enabled?)");
 }

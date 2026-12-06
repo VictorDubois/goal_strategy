@@ -13,6 +13,7 @@
  * passed in as parameters, or left in the GoalStrat node wrappers that call them.
  */
 
+#include <utility>
 #include <vector>
 
 #include "krabilib/angle.h"
@@ -85,5 +86,83 @@ struct WallContact
  * @param offset  distance from the wheel axis centre to the face that touches the wall
  */
 WallContact wallContact(Wall wall, bool reverse, double offset);
+
+/**
+ * @brief The two walls of the recalage, in the order they are visited.
+ * The order limits the rotations: the two starting areas do not have the same heading.
+ * Blue: X_MIN then Y_MIN. Yellow: Y_MIN then X_MAX.
+ */
+std::pair<Wall, Wall> recalageWalls(bool is_blue);
+
+/**
+ * @brief Detects that the robot, pushing against a wall, has stopped.
+ *
+ * Contact = the position did not change (less than @p still_dist) for @p still_time, after at
+ * least @p min_travel of travel since the start of the push. Without the minimum travel, a robot
+ * that does not start (motors off, wheels blocked) would look like a robot against the wall.
+ * Plain doubles for the time, so that it is testable without ROS.
+ */
+class ContactDetector
+{
+public:
+    ContactDetector(const Position& start,
+                    double time,
+                    double min_travel,
+                    double still_dist,
+                    double still_time);
+
+    /// @return true as soon as the contact is detected
+    bool update(const Position& position, double time);
+
+    /// Has the robot travelled at least @p min_travel since the start ?
+    bool hasMoved() const
+    {
+        return m_has_moved;
+    }
+
+    /// Distance travelled (straight line) since the start of the push
+    double travel() const
+    {
+        return m_travel;
+    }
+
+private:
+    Position m_start;
+    Position m_reference; // where the robot was when it last moved
+    double m_reference_time;
+    double m_min_travel;
+    double m_still_dist;
+    double m_still_time;
+    double m_travel = 0.;
+    bool m_has_moved = false;
+};
+
+/// Result of the sanity check of a correction
+enum class CorrectionCheck
+{
+    OK,
+    TOO_FAR,    ///< the wall coordinate is too far from what the odometry says
+    TOO_ROTATED ///< idem for the heading
+};
+
+/**
+ * @brief Is the correction brought by a wall contact plausible ?
+ * A big one means the wrong wall, an object on the way, or a robot that was not where it was
+ * believed to be: the pose is then left as it is.
+ * @param measured        x or y of the robot, according to the odometry
+ * @param coordinate      x or y of the robot against the wall (wallContact().coordinate)
+ * @param expected_heading heading against the wall (wallContact().heading)
+ * @param current_heading  heading according to the odometry
+ * @param distance_error   (out) |measured - coordinate|
+ * @param angle_error      (out) |expected_heading - current_heading|, wrapped
+ */
+CorrectionCheck checkCorrection(double measured,
+                                double coordinate,
+                                Angle expected_heading,
+                                Angle current_heading,
+                                double max_distance,
+                                double max_angle,
+                                double* distance_error = nullptr,
+                                double* angle_error = nullptr);
 
 } // namespace goal_logic

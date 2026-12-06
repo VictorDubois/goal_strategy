@@ -286,11 +286,18 @@ private:
     bool m_funny_action_Y_hysteresis = false;
     bool m_funny_action_X_hysteresis = false;
 
-    bool m_transform_found = false;
-    bool m_thermometer_orient_timeout = false;
-    bool m_thermometer_move_timeout = false;
-    bool m_garde_manger_orient_timeout = false;
-    bool m_caisse_orient_timeout = false;
+    // Read by produce_diagnostics(), which runs in another thread than loop()
+    std::atomic<bool> m_transform_found{ false };
+    std::atomic<bool> m_thermometer_orient_timeout{ false };
+    std::atomic<bool> m_thermometer_move_timeout{ false };
+    std::atomic<bool> m_garde_manger_orient_timeout{ false };
+    std::atomic<bool> m_caisse_orient_timeout{ false };
+
+    // Initialisation of the actuators (State::INIT), in its own thread: INIT does not block loop()
+    std::thread m_init_thread;
+    std::atomic<bool> m_init_done{ false };
+    bool m_init_started = false;
+    rclcpp::CallbackGroup::SharedPtr m_loop_cb_group; // loop() and the services that share its actuators
 
     // ---- Recalage sur bordures, before the match ----
     double m_start_x = 0., m_start_y = 0., m_start_theta = 0.; // where the recalage brings the robot back

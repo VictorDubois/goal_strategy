@@ -679,16 +679,23 @@ GoalStrat::GoalStrat()
                          l_sub_options,
                          this);
 
+    // loop() blocks (movements, sequences). Alone in its group with the service that calls the
+    // same actuators (still mutually exclusive, as before), so that the other callbacks of the
+    // node keep running meanwhile: the diagnostics (Updater of node_main.cpp, default group).
+    m_loop_cb_group = this->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
+
 #ifdef YEAR_2026
     m_grab_flip_drop_srv = this->create_service<krabi_msgs::srv::GrabFlipDrop>(
       "grab_flip_drop",
       std::bind(
-        &GoalStrat::grabFlipDropCallback, this, std::placeholders::_1, std::placeholders::_2));
+        &GoalStrat::grabFlipDropCallback, this, std::placeholders::_1, std::placeholders::_2),
+      rclcpp::ServicesQoS(),
+      m_loop_cb_group);
 #endif
 
     initRecalage(); // recalage sur bordures (src/goal/recalage.cpp)
 
-    m_timer = this->create_wall_timer(100ms, std::bind(&GoalStrat::loop, this));
+    m_timer = this->create_wall_timer(100ms, std::bind(&GoalStrat::loop, this), m_loop_cb_group);
 }
 
 GoalStrat::~GoalStrat()
@@ -700,6 +707,10 @@ GoalStrat::~GoalStrat()
     if (m_running.joinable())
     {
         m_running.join();
+    }
+    if (m_init_thread.joinable())
+    {
+        m_init_thread.join(); // the initialisation of the actuators, if it is still running
     }
 }
 
@@ -1523,17 +1534,31 @@ void GoalStrat::loop()
         }
         break;
     case State::INIT:
-        RCLCPP_INFO_STREAM(this->get_logger(), "Start init " << std::endl);
-
+        // Non-blocking: the initialisation of the actuators (about 9 s) runs in its own thread, so
+        // that loop() returns every tick and the diagnostics keep being published
+        if (!m_init_started)
+        {
+            RCLCPP_INFO_STREAM(this->get_logger(), "Start init " << std::endl);
+            m_init_started = true;
+            m_init_thread = std::thread(
+              [this]()
+              {
 // init(); //init before
 #ifdef YEAR_2025
-        m_grabi->initializeElevator();
+                  m_grabi->initializeElevator();
 #elif defined(YEAR_2026)
-        m_billig->initBillig(true);
+                  m_billig->initBillig(true);
 #endif
-        RCLCPP_INFO_STREAM(this->get_logger(), "Init done" << std::endl);
+                  m_init_done = true;
+              });
+        }
+        if (m_init_done)
+        {
+            m_init_thread.join();
+            RCLCPP_INFO_STREAM(this->get_logger(), "Init done" << std::endl);
 
-        m_state = State::WAIT_TIRETTE;
+            m_state = State::WAIT_TIRETTE;
+        }
         break;
     case State::WAIT_TIRETTE:
         if (handleRecalageRequest())
@@ -1595,8 +1620,20 @@ void GoalStrat::stop()
 void GoalStrat::produce_diagnostics(diagnostic_updater::DiagnosticStatusWrapper& stat)
 {
     bool l_message_sent = false;
+    // The state, whatever the summary says (an error on the transform hides it otherwise)
+    {
+        static const char* const l_state_names[]
+          = { "INIT", "WAIT_TIRETTE_IN", "WAIT_TIRETTE", "RUN", "EXIT", "ALL_DONE" };
+        stat.add("state", l_state_names[static_cast<int>(m_state.load())]);
+    }
     // stat.summary(diagnostic_msgs::msg::DiagnosticStatus::OK, "MainStrat started");
-    if (m_state == State::WAIT_TIRETTE_IN)
+    if (m_state == State::INIT)
+    {
+        stat.summary(diagnostic_msgs::msg::DiagnosticStatus::OK,
+                     "Initialisation in progress (elevator homing)");
+        l_message_sent = true;
+    }
+    else if (m_state == State::WAIT_TIRETTE_IN)
     {
         stat.summary(diagnostic_msgs::msg::DiagnosticStatus::OK, "Waiting for tirette to be in");
         l_message_sent = true;

@@ -51,6 +51,33 @@ protected:
         node_.reset();
     }
 
+    // Call the start_recalage service while the node spins; returns the answer
+    static std_srvs::srv::Trigger::Response::SharedPtr callStartRecalage()
+    {
+        auto client_node = std::make_shared<rclcpp::Node>("recalage_test_client");
+        auto client = client_node->create_client<std_srvs::srv::Trigger>("start_recalage");
+        rclcpp::executors::MultiThreadedExecutor exec;
+        exec.add_node(node_);
+        exec.add_node(client_node);
+
+        auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (!client->service_is_ready() && std::chrono::steady_clock::now() < deadline)
+        {
+            exec.spin_some(std::chrono::milliseconds(50));
+        }
+        if (!client->service_is_ready())
+        {
+            return nullptr;
+        }
+        auto future = client->async_send_request(std::make_shared<std_srvs::srv::Trigger::Request>());
+        if (exec.spin_until_future_complete(future, std::chrono::seconds(3))
+            != rclcpp::FutureReturnCode::SUCCESS)
+        {
+            return nullptr;
+        }
+        return future.get();
+    }
+
     // Spin the node until `condition` is true or `timeout_ms` elapses.
     static bool spin_until(std::function<bool()> condition, int timeout_ms = 3000)
     {
@@ -216,13 +243,42 @@ TEST_F(GoalStratNodeTest, TiretteTransitionsToRun)
     EXPECT_TRUE(reached_init);
     EXPECT_EQ(node_->getState(), GoalStrat::State::INIT);
 
+    // INIT does not block: loop() returns at once (the actuators are initialised in a thread),
+    // so the diagnostics can say what is going on
+    for (int i = 0; i < 5; ++i)
+    {
+        const auto start = std::chrono::steady_clock::now();
+        node_->loop();
+        EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::milliseconds(100));
+    }
+    EXPECT_EQ(node_->getState(), GoalStrat::State::INIT);
+    diagnostic_updater::DiagnosticStatusWrapper stat;
+    node_->produce_diagnostics(stat);
+    // (the summary is the error "no transform" here: the test has no TF)
+    std::string reported_state;
+    for (const auto& value : stat.values)
+    {
+        if (value.key == "state")
+        {
+            reported_state = value.value;
+        }
+    }
+    EXPECT_EQ(reported_state, "INIT");
+
+    // A recalage cannot be requested meanwhile
+    const auto answer = callStartRecalage();
+    ASSERT_NE(answer, nullptr);
+    EXPECT_FALSE(answer->success);
+    EXPECT_NE(answer->message.find("initialisation in progress"), std::string::npos)
+      << answer->message;
+
     bool reached_wait_tirette = spin_until(
       [&]()
       {
           tirette_pub->publish(msg);
           return node_->getState() == GoalStrat::State::WAIT_TIRETTE;
       },
-      10000);
+      20000); // the initialisation of the actuators takes about 10 s (in its own thread)
 
     EXPECT_TRUE(reached_wait_tirette);
     EXPECT_EQ(node_->getState(), GoalStrat::State::WAIT_TIRETTE);
@@ -246,23 +302,8 @@ TEST_F(GoalStratNodeTest, RecalageRefusedDuringTheMatch)
 {
     ASSERT_EQ(node_->getState(), GoalStrat::State::RUN);
 
-    auto client_node = std::make_shared<rclcpp::Node>("recalage_test_client");
-    auto client = client_node->create_client<std_srvs::srv::Trigger>("start_recalage");
-    rclcpp::executors::SingleThreadedExecutor exec;
-    exec.add_node(node_);
-    exec.add_node(client_node);
-
-    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
-    while (!client->service_is_ready() && std::chrono::steady_clock::now() < deadline)
-    {
-        exec.spin_some(std::chrono::milliseconds(50));
-    }
-    ASSERT_TRUE(client->service_is_ready());
-
-    auto future = client->async_send_request(std::make_shared<std_srvs::srv::Trigger::Request>());
-    ASSERT_EQ(exec.spin_until_future_complete(future, std::chrono::seconds(3)),
-              rclcpp::FutureReturnCode::SUCCESS);
-    const auto response = future.get();
+    const auto response = callStartRecalage();
+    ASSERT_NE(response, nullptr);
     EXPECT_FALSE(response->success);
     EXPECT_NE(response->message.find("only before the match"), std::string::npos)
       << response->message;
