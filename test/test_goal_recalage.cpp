@@ -77,6 +77,12 @@ protected:
         // The previous recalage is over, the robot is put back where it believes to be
         ASSERT_TRUE(waitUntilIdle(5s));
         robot_->pushSpeed = 0.3;
+        setSlipMargin(0.); // the real robot's setting
+    }
+
+    static void setSlipMargin(double a_margin)
+    {
+        node_->set_parameter(rclcpp::Parameter("recalage.slip_margin", a_margin));
     }
 
     static bool waitUntil(const std::function<bool()>& a_condition,
@@ -209,6 +215,28 @@ TEST_F(GoalRecalageTest, SlippingOdometryNeverSeesTheWall)
     EXPECT_EQ(l_stat.level, diagnostic_msgs::msg::DiagnosticStatus::WARN);
     EXPECT_NE(std::string(l_stat.message).find("Recalage bordure failed"), std::string::npos)
       << l_stat.message;
+}
+
+// The simulation: same slipping odometry, but with recalage.slip_margin (launch file, simulation
+// only) the push ends after the distance to the wall + the margin, and the correction removes it
+TEST_F(GoalRecalageTest, InSimulationTheTravelBoundReplacesTheStillness)
+{
+    setSlipMargin(0.05);
+    putRobot({ 0.04, -0.03, 0.05 }, true, true /* slip */);
+    runRecalage();
+
+    EXPECT_FALSE(node_->hasRecalageFailed()) << node_->getRecalageError();
+    const auto l_corrections = robot_->corrections();
+    ASSERT_EQ(l_corrections.size(), 2u);
+    EXPECT_NEAR(l_corrections[0].x, X_MIN_CONTACT, 1e-3);
+    EXPECT_NEAR(l_corrections[1].y, Y_MIN_CONTACT, 1e-3);
+
+    const Pose2D l_true = robot_->truePose();
+    const Pose2D l_believed = robot_->believedPose();
+    EXPECT_NEAR(l_true.x, NOMINAL_START.x, 0.03);
+    EXPECT_NEAR(l_true.y, NOMINAL_START.y, 0.03);
+    EXPECT_NEAR(l_believed.x, l_true.x, 0.015);
+    EXPECT_NEAR(l_believed.y, l_true.y, 0.015);
 }
 
 TEST_F(GoalRecalageTest, NoWallMeansNoContactAndNoCorrection)

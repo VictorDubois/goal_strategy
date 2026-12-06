@@ -58,7 +58,12 @@ def generate_launch_description():
                         {"start_pose.y": ParameterValue(yRobotPos_value, value_type=float)},
                         {"start_pose.theta": ParameterValue(zRobotOrientation_value, value_type=float)},
                         # With the lidar localisation, AMCL publishes map->odom: no recalage bordure
-                        {"recalage.use_lidar_loc": ParameterValue(use_lidar_loc_value, value_type=bool)}],
+                        {"recalage.use_lidar_loc": ParameterValue(use_lidar_loc_value, value_type=bool)},
+                        # Simulation only: the odometry of the driven wheels keeps counting against the
+                        # wall (they slip), so the push also ends after the distance to the wall + 5 cm
+                        {"recalage.slip_margin": ParameterValue(PythonExpression(
+                            ["0.05 if '", use_sim_time_value, "'.lower() == 'true' else 0.0"]),
+                            value_type=float)}],
             respawn=True,
             respawn_delay=5.0
             #,remappings=[

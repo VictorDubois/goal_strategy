@@ -35,7 +35,8 @@ Optional. Before the tirette is pulled, the robot can push its back against two 
 - A correction bigger than 15 cm or 20 degrees is refused (wrong wall, robot badly placed)
 - If the tirette is inserted then pulled meanwhile, the recalage stops and the match starts
 - The result is in the logs and in the diagnostics ("Recalage bordure failed: ..."). The robot then holds its position until the tirette is pulled
-- Contact = the odometry is still (less than 2 mm for 0.3 s, after at least 2 cm of travel; 5 s timeout). It relies on the dedicated odometric wheels of the robot, which stop with the chassis. In simulation, use `odometry:=wheels` (default of krabi_bringup, see [krabi_description](https://github.com/VictorDubois/krabby_description#odometry-in-the-simulation)): with `odometry:=driven` the odometry of the slipping driven wheels never stops and the recalage fails with "no contact with the wall"
+- Contact = the odometry is still (less than 2 mm for 0.3 s, after at least 2 cm of travel; 5 s timeout). It relies on the dedicated odometric wheels of the robot, which stop with the chassis.
+- In simulation the odometry is the one of the driven wheels (Gazebo DiffDrive), which keep slipping against the wall: it is never still. The launch file sets `recalage.slip_margin` (0.05 m, only when `use_sim_time` is true): the push also ends once the robot has travelled the distance to the wall plus the margin ("contact (travel bound ...)" in the log), and the correction removes the slip. Consequence: **in simulation a wall that is not there is not detected** (the robot "touches" the air after 5 cm of margin). On the real robot the margin is 0: no wall means "no contact with the wall".
 - In simulation, use `hold_tirette:=True` (krabi_bringup) to have the time to call the service, then `pull_tirette`
 
 The robot boots without the tirette: the match only starts once the tirette was seen inserted, then removed.

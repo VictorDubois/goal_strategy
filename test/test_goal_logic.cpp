@@ -337,12 +337,40 @@ TEST(ContactDetector, TravelIsMeasuredInAStraightLineFromTheStart)
 TEST(ContactDetector, SlippingOdometryNeverDetectsTheContact)
 {
     // What the simulation did: the chassis is blocked by the wall but the odometry (driven
-    // wheels) keeps advancing: the criterion cannot see the wall, by design
+    // wheels) keeps advancing: the stillness cannot see the wall, hence the travel bound
     auto detector = makeDetector();
     for (int i = 1; i <= 100; ++i)
     {
         EXPECT_FALSE(detector.update(pos(-0.005 * i, 0.), 0.05 * i)); // 10 cm/s forever
     }
+}
+
+// The simulation: contact also declared after max_travel (distance to the wall + margin)
+TEST(ContactDetector, TravelBoundEndsThePushOfASlippingOdometry)
+{
+    goal_logic::ContactDetector detector(pos(0., 0.), 0., 0.02, 0.002, 0.3, 0.2);
+    for (int i = 1; i <= 39; ++i)
+    {
+        EXPECT_FALSE(detector.update(pos(-0.005 * i, 0.), 0.05 * i)); // 19.5 cm
+    }
+    EXPECT_FALSE(detector.endedByTravelBound());
+    EXPECT_TRUE(detector.update(pos(-0.2, 0.), 2.));
+    EXPECT_TRUE(detector.endedByTravelBound());
+}
+
+TEST(ContactDetector, TravelBoundIsOffByDefault)
+{
+    auto detector = makeDetector();
+    EXPECT_FALSE(detector.update(pos(-5., 0.), 1.)); // far beyond any wall
+    EXPECT_FALSE(detector.endedByTravelBound());
+}
+
+TEST(ContactDetector, StillnessBeforeTheBoundIsNotReportedAsTheBound)
+{
+    goal_logic::ContactDetector detector(pos(0., 0.), 0., 0.02, 0.002, 0.3, 0.5);
+    detector.update(pos(-0.1, 0.), 0.1);
+    EXPECT_TRUE(detector.update(pos(-0.1, 0.), 0.5)); // still for 0.4 s
+    EXPECT_FALSE(detector.endedByTravelBound());
 }
 
 // ---------------------------------------------------------------------------

@@ -100,6 +100,12 @@ std::pair<Wall, Wall> recalageWalls(bool is_blue);
  * Contact = the position did not change (less than @p still_dist) for @p still_time, after at
  * least @p min_travel of travel since the start of the push. Without the minimum travel, a robot
  * that does not start (motors off, wheels blocked) would look like a robot against the wall.
+ *
+ * Optional second exit, for the simulation: the contact is also declared when the robot has
+ * travelled @p max_travel (the distance to the wall plus a margin). The simulated odometry is
+ * the one of the driven wheels, which keep slipping against the wall: it never gets still.
+ * Off by default (max_travel = 0), and always off on the real robot: a wall that is not there
+ * must fail, not succeed.
  * Plain doubles for the time, so that it is testable without ROS.
  */
 class ContactDetector
@@ -109,7 +115,8 @@ public:
                     double time,
                     double min_travel,
                     double still_dist,
-                    double still_time);
+                    double still_time,
+                    double max_travel = 0.);
 
     /// @return true as soon as the contact is detected
     bool update(const Position& position, double time);
@@ -118,6 +125,12 @@ public:
     bool hasMoved() const
     {
         return m_has_moved;
+    }
+
+    /// Was the contact declared because of max_travel (and not because the robot was still) ?
+    bool endedByTravelBound() const
+    {
+        return m_bound_reached;
     }
 
     /// Distance travelled (straight line) since the start of the push
@@ -133,8 +146,10 @@ private:
     double m_min_travel;
     double m_still_dist;
     double m_still_time;
+    double m_max_travel;
     double m_travel = 0.;
     bool m_has_moved = false;
+    bool m_bound_reached = false;
 };
 
 /// Result of the sanity check of a correction

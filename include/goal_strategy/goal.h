@@ -144,7 +144,7 @@ private:
     bool handleRecalageRequest();
     bool recalageSequence();
     bool recalageSurBordure(goal_logic::Wall a_wall, double a_clearance, bool a_reverse = true);
-    bool pushUntilContact(bool a_reverse);
+    bool pushUntilContact(bool a_reverse, double a_distance_to_wall);
     bool alignInPlace(Angle a_angle);
     bool goToPosition(Position a_target, int a_gear, double a_timeout);
     bool correctPose(double a_coordinate, bool a_x_axis, Angle a_heading);

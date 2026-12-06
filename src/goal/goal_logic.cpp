@@ -77,13 +77,15 @@ ContactDetector::ContactDetector(const Position& start,
                                  double time,
                                  double min_travel,
                                  double still_dist,
-                                 double still_time)
+                                 double still_time,
+                                 double max_travel)
   : m_start(start)
   , m_reference(start)
   , m_reference_time(time)
   , m_min_travel(min_travel)
   , m_still_dist(still_dist)
   , m_still_time(still_time)
+  , m_max_travel(max_travel)
 {
 }
 
@@ -91,6 +93,11 @@ bool ContactDetector::update(const Position& position, double time)
 {
     m_travel = (position - m_start).getNorme();
     m_has_moved = m_has_moved || m_travel >= m_min_travel;
+    if (m_max_travel > 0. && m_travel >= m_max_travel)
+    {
+        m_bound_reached = true;
+        return true;
+    }
     if ((position - m_reference).getNorme() > m_still_dist)
     {
         // Still moving: the stillness is measured from here

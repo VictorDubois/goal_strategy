@@ -46,6 +46,11 @@ void GoalStrat::initRecalage()
     m_start_x = this->declare_parameter("start_pose.x", -1.25);
     m_start_y = this->declare_parameter("start_pose.y", -0.75);
     m_start_theta = this->declare_parameter("start_pose.theta", M_PI / 2);
+    // Simulation only: the simulated odometry (driven wheels) keeps counting while the robot slips
+    // against the wall, so it never gets still. With a margin > 0, the push also ends when the
+    // robot has travelled the distance to the wall plus this margin; the correction then removes
+    // the slip. 0 = off (real robot: a wall that is not there must make the recalage fail).
+    this->declare_parameter("recalage.slip_margin", 0.0);
 
     m_recalage_cb_group
       = this->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
@@ -180,7 +185,12 @@ bool GoalStrat::recalageSurBordure(goal_logic::Wall a_wall, double a_clearance, 
 
     // 2. Push (fixed PWM with a current limit on the robot, small speed in simulation) until the
     // contact, then keep pushing a little so that the robot is flat against the wall
-    if (!pushUntilContact(a_reverse) || !sleepUnlessMatch(SETTLE_TIME))
+    updateCurrentPose();
+    const double l_distance_to_wall
+      = std::abs((l_contact.x_axis ? static_cast<double>(m_current_pose.getPosition().getX())
+                                   : static_cast<double>(m_current_pose.getPosition().getY()))
+                 - l_contact.coordinate);
+    if (!pushUntilContact(a_reverse, l_distance_to_wall) || !sleepUnlessMatch(SETTLE_TIME))
     {
         return false;
     }
@@ -240,19 +250,24 @@ bool GoalStrat::recalageSurBordure(goal_logic::Wall a_wall, double a_clearance, 
  * @brief Push against the wall (RECALAGE_BORDURE mode of Core) until the robot stops moving.
  * Contact = the position is still for STILL_TIME, after at least MIN_PUSH_DIST of travel (a robot
  * that does not start is still, without being at the wall).
+ * In simulation (recalage.slip_margin > 0) the push also ends once the robot has travelled
+ * a_distance_to_wall + the margin.
  */
-bool GoalStrat::pushUntilContact(bool a_reverse)
+bool GoalStrat::pushUntilContact(bool a_reverse, double a_distance_to_wall)
 {
     recalage_bordure();
     override_gear = a_reverse ? krabi_msgs::msg::StratMovement::REVERSE
                               : krabi_msgs::msg::StratMovement::FORWARD;
 
     updateCurrentPose();
+    const double l_slip_margin = this->get_parameter("recalage.slip_margin").as_double();
     goal_logic::ContactDetector l_detector(m_current_pose.getPosition(),
                                            this->now().seconds(),
                                            MIN_PUSH_DIST,
                                            STILL_DIST,
-                                           STILL_TIME);
+                                           STILL_TIME,
+                                           l_slip_margin > 0. ? a_distance_to_wall + l_slip_margin
+                                                              : 0.);
     const auto l_deadline = this->now() + rclcpp::Duration::from_seconds(PUSH_TIMEOUT);
 
     while (this->now() < l_deadline && !matchStarted())
@@ -267,8 +282,12 @@ bool GoalStrat::pushUntilContact(bool a_reverse)
         if (l_detector.update(m_current_pose.getPosition(), this->now().seconds()))
         {
             RCLCPP_INFO(this->get_logger(),
-                        "Recalage: contact (robot still, after %.0f mm of travel)",
-                        l_detector.travel() * 1000.);
+                        l_detector.endedByTravelBound()
+                          ? "Recalage: contact (travel bound: the odometry slips, after %.0f mm of "
+                            "travel, the wall was %.0f mm away)"
+                          : "Recalage: contact (robot still, after %.0f mm of travel)",
+                        l_detector.travel() * 1000.,
+                        a_distance_to_wall * 1000.);
             return true;
         }
     }
@@ -369,8 +388,24 @@ bool GoalStrat::correctPose(double a_coordinate, bool a_x_axis, Angle a_heading)
         return recalageFail("correct_pose failed: " + l_response->message);
     }
 
+    // The pose jumped: the goal of the hold is now elsewhere (up to the size of the correction,
+    // beyond the wall in simulation) and Core would push towards it while the new map -> odom
+    // reaches the TF buffer. Hold the corrected pose straight away: the same position, but for
+    // the corrected coordinate
+    Position l_hold = m_goal_pose.getPosition();
+    if (a_x_axis)
+    {
+        l_hold.setX(Distance(a_coordinate));
+    }
+    else
+    {
+        l_hold.setY(Distance(a_coordinate));
+    }
+    m_goal_pose.setPosition(l_hold);
+    m_goal_pose.setAngle(a_heading);
+    publishStratMovement();
+
     usleep(100000); // the new map -> odom has to reach the TF buffer
-    // The pose jumped: hold the new one, or Core would go back to the old goal
     updateCurrentPose();
     holdPosition();
     return true;
