@@ -85,6 +85,21 @@ public:
     }
     void produce_diagnostics(diagnostic_updater::DiagnosticStatusWrapper& stat);
 
+    // Recalage bordure, read-only accessors for tests
+    bool isRecalageRunning() const
+    {
+        return m_recalage_requested || m_recalage_busy;
+    }
+    bool hasRecalageFailed() const
+    {
+        return m_recalage_failed;
+    }
+    std::string getRecalageError()
+    {
+        std::lock_guard<std::mutex> l_lock(m_recalage_mutex);
+        return m_recalage_error;
+    }
+
 private:
     void init();
     void stateRun();
