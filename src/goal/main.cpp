@@ -241,9 +241,19 @@ void GoalStrat::printCurrentAction()
  */
 void GoalStrat::alignWithAngle(Angle a_angle)
 {
+    alignWithAngle(a_angle, m_strat_graph->getEtapeEnCours()->getPosition());
+}
+
+/**
+ * @brief Align the robot with the specified angle, while staying at a_position
+ *
+ * @param a_angle angle to align with
+ * @param a_position position to stay at (the current Etape's, or the robot's to turn in place)
+ */
+void GoalStrat::alignWithAngle(Angle a_angle, Position goal_position)
+{
     RCLCPP_DEBUG_STREAM(this->get_logger(), "orientToAngle " << a_angle << std::endl);
     m_goal_pose.setAngle(a_angle);
-    Position goal_position = m_strat_graph->getEtapeEnCours()->getPosition();
     m_goal_pose.setX(goal_position.getX());
     m_goal_pose.setY(goal_position.getY());
     geometry_msgs::msg::PoseStamped l_posestamped;
@@ -669,14 +679,23 @@ GoalStrat::GoalStrat()
                          l_sub_options,
                          this);
 
+    // loop() blocks (movements, sequences). Alone in its group with the service that calls the
+    // same actuators (still mutually exclusive, as before), so that the other callbacks of the
+    // node keep running meanwhile: the diagnostics (Updater of node_main.cpp, default group).
+    m_loop_cb_group = this->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
+
 #ifdef YEAR_2026
     m_grab_flip_drop_srv = this->create_service<krabi_msgs::srv::GrabFlipDrop>(
       "grab_flip_drop",
       std::bind(
-        &GoalStrat::grabFlipDropCallback, this, std::placeholders::_1, std::placeholders::_2));
+        &GoalStrat::grabFlipDropCallback, this, std::placeholders::_1, std::placeholders::_2),
+      rclcpp::ServicesQoS(),
+      m_loop_cb_group);
 #endif
 
-    m_timer = this->create_wall_timer(100ms, std::bind(&GoalStrat::loop, this));
+    initRecalage(); // recalage sur bordures (src/goal/recalage.cpp)
+
+    m_timer = this->create_wall_timer(100ms, std::bind(&GoalStrat::loop, this), m_loop_cb_group);
 }
 
 GoalStrat::~GoalStrat()
@@ -688,6 +707,10 @@ GoalStrat::~GoalStrat()
     if (m_running.joinable())
     {
         m_running.join();
+    }
+    if (m_init_thread.joinable())
+    {
+        m_init_thread.join(); // the initialisation of the actuators, if it is still running
     }
 }
 
@@ -773,6 +796,7 @@ void GoalStrat::updateDigitalReads([[maybe_unused]] std_msgs::msg::Byte::SharedP
 void GoalStrat::updateTirette(std_msgs::msg::Bool::SharedPtr tirette)
 {
     m_tirette = tirette->data;
+    m_tirette_inserted = m_tirette_inserted || !tirette->data;
 }
 
 /**
@@ -1496,6 +1520,11 @@ void GoalStrat::loop()
     switch (m_state)
     {
     case State::WAIT_TIRETTE_IN:
+        // Recalage requested (optional): blocking, like the other movements
+        if (handleRecalageRequest())
+        {
+            break;
+        }
         RCLCPP_INFO_STREAM(this->get_logger(), "Waiting for tirette to be in" << std::endl);
         if (!m_tirette)
         {
@@ -1505,19 +1534,37 @@ void GoalStrat::loop()
         }
         break;
     case State::INIT:
-        RCLCPP_INFO_STREAM(this->get_logger(), "Start init " << std::endl);
-
+        // Non-blocking: the initialisation of the actuators (about 9 s) runs in its own thread, so
+        // that loop() returns every tick and the diagnostics keep being published
+        if (!m_init_started)
+        {
+            RCLCPP_INFO_STREAM(this->get_logger(), "Start init " << std::endl);
+            m_init_started = true;
+            m_init_thread = std::thread(
+              [this]()
+              {
 // init(); //init before
 #ifdef YEAR_2025
-        m_grabi->initializeElevator();
+                  m_grabi->initializeElevator();
 #elif defined(YEAR_2026)
-        m_billig->initBillig(true);
+                  m_billig->initBillig(true);
 #endif
-        RCLCPP_INFO_STREAM(this->get_logger(), "Init done" << std::endl);
+                  m_init_done = true;
+              });
+        }
+        if (m_init_done)
+        {
+            m_init_thread.join();
+            RCLCPP_INFO_STREAM(this->get_logger(), "Init done" << std::endl);
 
-        m_state = State::WAIT_TIRETTE;
+            m_state = State::WAIT_TIRETTE;
+        }
         break;
     case State::WAIT_TIRETTE:
+        if (handleRecalageRequest())
+        {
+            break;
+        }
         RCLCPP_INFO_STREAM(this->get_logger(), "Waiting for tirette to be out" << std::endl);
 
         if (m_state == State::WAIT_TIRETTE && m_tirette && m_remainig_time > rclcpp::Duration(1, 0))
@@ -1573,8 +1620,20 @@ void GoalStrat::stop()
 void GoalStrat::produce_diagnostics(diagnostic_updater::DiagnosticStatusWrapper& stat)
 {
     bool l_message_sent = false;
+    // The state, whatever the summary says (an error on the transform hides it otherwise)
+    {
+        static const char* const l_state_names[]
+          = { "INIT", "WAIT_TIRETTE_IN", "WAIT_TIRETTE", "RUN", "EXIT", "ALL_DONE" };
+        stat.add("state", l_state_names[static_cast<int>(m_state.load())]);
+    }
     // stat.summary(diagnostic_msgs::msg::DiagnosticStatus::OK, "MainStrat started");
-    if (m_state == State::WAIT_TIRETTE_IN)
+    if (m_state == State::INIT)
+    {
+        stat.summary(diagnostic_msgs::msg::DiagnosticStatus::OK,
+                     "Initialisation in progress (elevator homing)");
+        l_message_sent = true;
+    }
+    else if (m_state == State::WAIT_TIRETTE_IN)
     {
         stat.summary(diagnostic_msgs::msg::DiagnosticStatus::OK, "Waiting for tirette to be in");
         l_message_sent = true;
@@ -1613,6 +1672,18 @@ void GoalStrat::produce_diagnostics(diagnostic_updater::DiagnosticStatusWrapper&
     {
         stat.summary(diagnostic_msgs::msg::DiagnosticStatus::WARN,
                      "Timeout while orienting towards the caisse");
+        l_message_sent = true;
+    }
+    else if (m_recalage_busy)
+    {
+        stat.summary(diagnostic_msgs::msg::DiagnosticStatus::OK, "Recalage bordure in progress");
+        l_message_sent = true;
+    }
+    else if (m_recalage_failed)
+    {
+        std::lock_guard<std::mutex> l_lock(m_recalage_mutex);
+        stat.summary(diagnostic_msgs::msg::DiagnosticStatus::WARN,
+                     "Recalage bordure failed: " + m_recalage_error);
         l_message_sent = true;
     }
     else if (m_state == State::ALL_DONE)

@@ -26,6 +26,23 @@ Notes:
 
 <img width="1301" height="805" alt="rosgraph_editor_goalstrat" src="https://github.com/user-attachments/assets/9aab83fc-d9cc-45fe-bbb5-e99c101bc6aa" />
 
+# Recalage bordure (before the match)
+
+Optional. Before the tirette is pulled, the robot can push its back against two walls of the table to correct its pose (`map -> odom`, through the `correct_pose` service of `map_odom_publisher`, in [main_strategy](https://github.com/VictorDubois/main-strategy)), then come back to its start pose. See `src/goal/recalage.cpp`.
+
+- Request it with the service `start_recalage` (`std_srvs/srv/Trigger`, button "RECALAGE BORDURE" of krabi_gui). It is accepted in `WAIT_TIRETTE_IN` and `WAIT_TIRETTE` (before or after the init), and refused during the init, during the match, if one is running, or with `use_lidar_loc` (AMCL owns `map -> odom`)
+- Sequence: blue = wall X_MIN then Y_MIN, yellow = Y_MIN then X_MAX; each time align, push until the robot stops moving, correct the pose, move 10 cm away from the wall. Then go back to the start pose (`start_pose.x/y/theta`, from `xRobotPos`/`yRobotPos`/`zRobotOrientation`)
+- A correction bigger than 15 cm or 20 degrees is refused (wrong wall, robot badly placed)
+- If the tirette is inserted then pulled meanwhile, the recalage stops and the match starts
+- The result is in the logs and in the diagnostics ("Recalage bordure failed: ..."). The robot then holds its position until the tirette is pulled
+- Contact = the odometry is still (less than 2 mm for 0.3 s, after at least 2 cm of travel; 5 s timeout). It relies on the dedicated odometric wheels of the robot, which stop with the chassis.
+- In simulation the odometry is the one of the driven wheels (Gazebo DiffDrive), which keep slipping against the wall: it is never still. The launch file sets `recalage.slip_margin` (0.05 m, only when `use_sim_time` is true): the push also ends once the robot has travelled the distance to the wall plus the margin ("contact (travel bound ...)" in the log), and the correction removes the slip. Consequence: **in simulation a wall that is not there is not detected** (the robot "touches" the air after 5 cm of margin). On the real robot the margin is 0: no wall means "no contact with the wall".
+- In simulation, use `hold_tirette:=True` (krabi_bringup) to have the time to call the service, then `pull_tirette`
+
+The robot boots without the tirette: the match only starts once the tirette was seen inserted, then removed.
+
+`State::INIT` (initialisation of the actuators, about 10 s) does not block `loop()`: it runs in its own thread, and `loop()` has its own callback group, so that the diagnostics (published by the `Updater` of `node_main.cpp`) keep being published, whatever `loop()` is doing: "Initialisation in progress", "Recalage bordure in progress", ... The diagnostics also report the `state` (key/value).
+
 # Outputs
 
 ## strat_movement

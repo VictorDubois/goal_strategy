@@ -29,6 +29,7 @@ find_package(tf2_eigen REQUIRED)
 find_package(tf2_ros REQUIRED)
 find_package(tf2_geometry_msgs REQUIRED)
 find_package(diagnostic_updater REQUIRED)
+find_package(std_srvs REQUIRED)
 
 include_directories(include)
 
@@ -66,6 +67,7 @@ add_executable(goal_strategy_node
   src/goal/stepper.cpp
   src/goal/actuators2025.cpp
   src/goal/billig.cpp
+  src/goal/recalage.cpp
 )
 
 target_link_libraries(goal_strategy_node krabilib_strat krabilib )
@@ -81,6 +83,7 @@ ament_target_dependencies(goal_strategy_node
   tf2_ros
   tf2_geometry_msgs
   diagnostic_updater
+  std_srvs
   #tf_conversions
   #sensor_msgs
 )
@@ -112,7 +115,7 @@ if(BUILD_TESTING)
   target_include_directories(test_goal_logic PRIVATE include)
   target_link_libraries(test_goal_logic krabilib_strat krabilib)
   ament_target_dependencies(test_goal_logic
-    rclcpp geometry_msgs tf2_eigen tf2_ros tf2_geometry_msgs diagnostic_updater)
+    rclcpp geometry_msgs tf2_eigen tf2_ros tf2_geometry_msgs diagnostic_updater std_srvs)
 
   ament_add_gtest(test_geometry
     test/test_geometry.cpp
@@ -120,7 +123,7 @@ if(BUILD_TESTING)
   target_include_directories(test_geometry PRIVATE include)
   target_link_libraries(test_geometry krabilib)
   ament_target_dependencies(test_geometry
-    rclcpp geometry_msgs tf2_eigen tf2_ros tf2_geometry_msgs diagnostic_updater)
+    rclcpp geometry_msgs tf2_eigen tf2_ros tf2_geometry_msgs diagnostic_updater std_srvs)
 
   # --- Tier 2: seasonal characterization of THIS YEAR's graph ---
   # The test body is guarded by YEAR_2026 (from goal.h): when the year flips it
@@ -133,7 +136,7 @@ if(BUILD_TESTING)
   target_link_libraries(test_coupe2026 krabilib_strat krabilib)
   ament_target_dependencies(test_coupe2026
     rclcpp geometry_msgs std_msgs krabi_msgs visualization_msgs
-    tf2_eigen tf2_ros tf2_geometry_msgs diagnostic_updater)
+    tf2_eigen tf2_ros tf2_geometry_msgs diagnostic_updater std_srvs)
 
   # --- Integration tests for the mission-planning engine (StrategieV3 + Dijkstra + Etape) ---
   # Evergreen: drives a custom minimal graph, no competition data, no ROS node.
@@ -143,12 +146,11 @@ if(BUILD_TESTING)
   target_include_directories(test_mission_graph PRIVATE include)
   target_link_libraries(test_mission_graph krabilib_strat krabilib)
   ament_target_dependencies(test_mission_graph
-    rclcpp geometry_msgs tf2_eigen tf2_ros tf2_geometry_msgs diagnostic_updater)
+    rclcpp geometry_msgs tf2_eigen tf2_ros tf2_geometry_msgs diagnostic_updater std_srvs)
 
   # --- Basic ROS 2 node tests: construction + pub/sub/service wiring + tirette->RUN ---
   # Compiles the full node implementation EXCEPT node_main.cpp (avoids a second main()).
-  ament_add_gtest(test_goal_strat_node
-    test/test_goal_strat_node.cpp
+  set(GOAL_NODE_SOURCES
     src/goal/main.cpp
     src/goal/goal_logic.cpp
     src/goal/subscriptionCreator.cpp
@@ -161,12 +163,29 @@ if(BUILD_TESTING)
     src/goal/stepper.cpp
     src/goal/actuators2025.cpp
     src/goal/billig.cpp
+    src/goal/recalage.cpp
+  )
+  ament_add_gtest(test_goal_strat_node
+    test/test_goal_strat_node.cpp
+    ${GOAL_NODE_SOURCES}
   )
   target_include_directories(test_goal_strat_node PRIVATE include)
   target_link_libraries(test_goal_strat_node krabilib_strat krabilib)
   ament_target_dependencies(test_goal_strat_node
     rclcpp geometry_msgs std_msgs krabi_msgs visualization_msgs
-    tf2_eigen tf2_ros tf2_geometry_msgs diagnostic_updater)
+    tf2_eigen tf2_ros tf2_geometry_msgs diagnostic_updater std_srvs)
+
+  # --- The recalage bordure, from the service to the end of the sequence, with a fake robot ---
+  ament_add_gtest(test_goal_recalage
+    test/test_goal_recalage.cpp
+    ${GOAL_NODE_SOURCES}
+    TIMEOUT 180
+  )
+  target_include_directories(test_goal_recalage PRIVATE include test)
+  target_link_libraries(test_goal_recalage krabilib_strat krabilib)
+  ament_target_dependencies(test_goal_recalage
+    rclcpp geometry_msgs std_msgs krabi_msgs visualization_msgs
+    tf2_eigen tf2_ros tf2_geometry_msgs diagnostic_updater std_srvs)
 endif()
 
 ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
