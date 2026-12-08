@@ -144,19 +144,25 @@ earlier collision marks. The test `StuckSubgraphForgetsRobotVu` pins this down.
 
 ---
 
-## 6. Patterns you'll reuse in `coupe20XX.cpp`
+## 6. Patterns you'll reuse in `coupe20XX.yaml`
 
-These recurring idioms (all visible in `coupe2026.cpp`) are worth recognising:
+The graph is built by `krabi_graph::loadGraphFile` (`graphLoader.cpp`) from the YAML: one
+`makeEtape` per node in file order, then the gating, then the edges in file order. So the Etape
+numbers and the order of the neighbours are those of the file, exactly as if the C++ was written
+in that order. `StrategieV3::etape("id")` gives the Etape of an id for C++ tweaks.
+
+These recurring idioms (all visible in `coupe2026.yaml`) are worth recognising. The YAML keys
+are in brackets:
 
 - **Same action from two approaches (`_from_top`).** Two etapes for one physical
   spot, linked *mutually* so finishing one finishes the other:
-  `Etape::get(a)->addEtapeLieeParFinirEtape(b)` **and** `b → a`.
-- **Prerequisite gating.** `Etape::get(prereq)->addEtapeActiveApres(gated)` deactivates until `prereq` is completed (then it's re-enabled in Phase C).
+  `Etape::get(a)->addEtapeLieeParFinirEtape(b)` **and** `b → a` (`linked`).
+- **Prerequisite gating.** `Etape::get(prereq)->addEtapeActiveApres(gated)` deactivates until `prereq` is completed (then it's re-enabled in Phase C) (`activate_after`).
 - **Action ends elsewhere.** `setNumeroEtapeFinAction(n)` — the action starts at one
-  etape and the robot ends up at `n` (e.g. the thermometre sweep).
-- **Us/them symmetry.** `positionC(x, y)` mirrors coordinates for blue vs yellow, so
-  you describe one side and call it twice. (This is also the source of copy-paste
-  name bugs — double-check the `"name"` strings.)
+  etape and the robot ends up at `n` (e.g. the thermometre sweep) (`fin_action`).
+- **Us/them symmetry.** `positionC(x, y)` mirrors coordinates for blue vs yellow: the
+  file describes blue, and the loader mirrors x for yellow (angles are not mirrored: use
+  per-color constants, like `offset_BY` in 2026). The display `name` defaults to the id.
 
 ---
 
@@ -165,10 +171,11 @@ These recurring idioms (all visible in `coupe2026.cpp`) are worth recognising:
 1. **Define the action** (if it's an action site, not a waypoint): subclass
    `MediumLevelAction` like `krabilib/strategie/zoneDeRamassage.{h,cpp}` — it carries
    the goal `Pose` and a `getType()` (its `EtapeType`).
-2. **Create the etape** in `coupe20XX`'s constructor:
-   `int my = Etape::makeEtape(new MyAction(approachPose, restPose), "my_name");`
-   (or `Etape::makeEtape(positionC(x, y), Etape::POINT_PASSAGE)` for a waypoint).
-3. **Wire neighbours:** `Etape::get(my)->addVoisin(other);` (bidirectional).
+2. **Register it** in `coupe20XX`'s constructor, before `loadGraph()`:
+   `l_registry.add<MyAction>("MY_ACTION");` (it is built with `MyAction(goalPose, areaPose)`).
+3. **Create the etape and wire neighbours** in `strategies/coupe20XX.yaml` (by hand or with
+   `tools/graph_editor/index.html`): a node `{id: my, type: MY_ACTION, goal: [x, y, theta], area: [...]}`
+   and edges `[my, other]` (bidirectional) or `[my, other, oneway]`.
 4. **Score it:** in `getScoreEtape(i)`, return a positive number for `my`'s type
    while it's still worth doing (and `0` once done / when conditions aren't met).
 5. **Run it:** `krabi && ros2 launch goal_strategy goal_strat_launch.py`, then watch
@@ -183,4 +190,4 @@ stuck-recovery, gating, boost), read `test/test_mission_graph.cpp`.
 
 - **Boost only amplifies.** `getBoostManuelDeScore()` is added *only when the base
   score is already > 0* — a boost cannot activate a zero-score node.
-- **Two positions for a single node.** Some actions have one position for where the robot has to go (usually called goalPose), and a second position for where the action is represented on the map/rviz view (usually called area_center). Ex: in 2026, the robot takes and drops the caisses de noisettes, but its center is quite far away from the center of the garde manger: bilig, the actuator, has quite a long reach. To represent that, we use offsets, defined at the top of the constructor
+- **Two positions for a single node.** Some actions have one position for where the robot has to go (usually called goalPose), and a second position for where the action is represented on the map/rviz view (usually called area_center). Ex: in 2026, the robot takes and drops the caisses de noisettes, but its center is quite far away from the center of the garde manger: bilig, the actuator, has quite a long reach. To represent that, we use offsets, defined in the `constants` of the YAML (`reach`, `offset_billig_X`...)

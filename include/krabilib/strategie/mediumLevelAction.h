@@ -1,6 +1,7 @@
 #ifndef MEDIUMLEVELACTION_H_INCLUDED
 #define MEDIUMLEVELACTION_H_INCLUDED
 
+#include "krabilib/pose.h"
 #include "krabilib/position.h"
 #include "krabilib/strategie/etape.h"
 
@@ -18,6 +19,13 @@ public:
     void setGoBack(bool val);
 
     Position getGoalPosition();
+
+    /** @brief Pose the robot must reach to perform the action. Overridden by the actions that
+     * store a full pose; the default has the goal position and a zero angle. */
+    virtual Pose getGoalPose();
+
+    /** @brief Center of the game element (used for display). Defaults to the goal pose. */
+    virtual Pose getAreaCenter();
 
     virtual Etape::EtapeType getType();
 

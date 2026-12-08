@@ -128,7 +128,7 @@ Time remaining until the robot has to stop. Note: it is not the actual end of th
 ## goal
 - main.cpp: the main file, hosts the GoalStrat class. Ideally, it should be split up (~1.6k lines)
 - subscriptionCreator/publisherCreator: handle the creation of ROS2 publishers and subscribers (initially for compile time performance)
-- coupe202X.cpp: describes the graph on which the robot moves. Uses the classes defined in the krabilib <= this changes every year
+- coupe202X.cpp: the logic of the year (scores, stock, markers). Loads the graph on which the robot moves from `strategies/coupe202X.yaml` <= this changes every year
 - actuators2025.cpp: handles sending the orders to the actuator PCB
 - bilig.cpp/grabi.cpp: complexe actuators for specific years. Defines the sequences to perform the various actions (ex: flip the 2026 caisses for bilig)
 - pump/servomotor/stepper.cpp: simple actuators
@@ -137,6 +137,80 @@ Time remaining until the robot has to stop. Note: it is not the actual end of th
 - angle, distance, pose, position.cpp: define values and the operators to manipulate them
 - stragie/strategiev3.cpp, etape.cpp, djikstra.cpp, mediumLevelAction.cpp: graph engine, used by coupe202X.cpp
 - stragie/gardeManger, zoneDeRamassage, etc: year-specific action to realize. Corresponds to a vertex in the graph
+- stragie/graphLoader.cpp: builds the graph from the YAML file (see below)
+
+## strategies
+- coupe202X.yaml: the graph of each year (positions, edges, gating). See "Editing the strategy graph"
+
+## tools
+- graph_editor/index.html: graphical editor of the strategies/*.yaml files
+
+# Editing the strategy graph
+
+The graph of a year lives in `strategies/coupe20XX.yaml`. The logic stays in `coupe20XX.cpp`.
+The YAML is the source of truth: edit it by hand, with the graphical editor, or both.
+
+**Graphical editor**: open `tools/graph_editor/index.html` in Chrome/Chromium
+(`xdg-open tools/graph_editor/index.html`). Click "Open folder" and pick the workspace `src/`, so that the
+editor finds the table image, or pick `strategies/`. Saving writes the file in place and keeps the
+comments, so the diff only shows what changed. You can drag nodes, goal poses, element areas and
+orientations; add and remove nodes and edges; and edit gating and constants. It also checks the
+graph for both colors (unknown ids, unreachable nodes, duplicate edges...).
+If the file is edited by hand while the editor is open, the editor reloads it.
+Firefox works too, but Save downloads the file. The editor needs internet access once, to load the YAML library from a CDN.
+
+**Trying a modified graph without rebuilding**:
+`ros2 launch goal_strategy goal_strat_launch.py graph_file:=$PWD/strategies/coupe2027.yaml`
+(node parameter `graph_file`; empty = the file installed with the package). `colcon build --symlink-install`
+also makes the installed file a link to the source one.
+
+**Format** (errors are reported by the robot and the editor as `file:line:column: message`):
+
+```yaml
+year: 2027
+table: {image: table2027.png, width: 3.0, height: 2.0} # image relative to this file, for the editor
+constants:                     # usable in every coordinate, angle and boost
+  reach: 0.22
+  offset_BY: {yellow: 0, blue: pi}   # a value per color
+garage: base                   # node the robot goes back to
+nodes:                         # in order: node 0 is the starting point (DEPART)
+  - {id: base, type: DEPART, pos: [-1.25, 0.0]}
+  - id: carriere_us_1
+    type: CARRIERE_PIERRES     # name registered in the C++ (default: POINT_PASSAGE)
+    goal: [-1.0 + reach, -0.4, 0 + offset_BY]   # where the robot goes: x, y, theta
+    area: [-1.0, -0.4, 0]      # where the game element is (display), default = goal
+    params: {porte: true}      # free map given to the C++ factory of the type
+    name: carriere 1           # display name, default = id
+    active: false              # desactive() until an activate_after
+    boost: 1                   # setBoostManuelDeScore
+    linked: [carriere_us_1_from_top]   # addEtapeLieeParFinirEtape
+    activate_after: [pp_behind]        # addEtapeActiveApres
+    fin_action: pp_end                 # setNumeroEtapeFinAction
+  - {id: pp_centre, pos: [-0.7, -0.2]}
+edges:
+  - [base, carriere_us_1]              # both ways
+  - [carriere_us_1, pp_centre, oneway] # only carriere_us_1 -> pp_centre
+editor:                                # drawing hints for the editor, ignored by the robot
+  types: {CARRIERE_PIERRES: {color: "#996633", size: [0.32, 0.11]}}
+```
+
+- Coordinates are in meters, in the map frame, **for blue**. Yellow is mirrored by `positionC()` (x → −x).
+  The angles are not mirrored, so use per-color constants for them.
+- Values are numbers or expressions: numbers, constants, `pi`, `+ - * /`, parentheses.
+- The order of the nodes gives the Etape numbers, and the order of the edges gives the order of the neighbours.
+
+**From C++**, after `loadGraph()`: `etape("graal")->setBoostManuelDeScore(2)`, `etapeIndex("base")`,
+`graphConstant("reach")`.
+
+**Adding a type of action**: write the `MediumLevelAction` (krabilib/strategie), then register it in
+the constructor of the year: `l_registry.add<Graal>("GRAAL");`. If it needs parameters, use a lambda that reads
+`params` (see `EMPLACEMENT_MUR` in coupe2027.cpp). Optionally, add a drawing hint in `editor.types`.
+
+**Tests**: `test/test_graph_loader.cpp` checks the format, and compares the 2026 graph with
+`test/golden/` (generated from the old hand-written C++). After an intended change of 2026:
+`KRABI_REGEN_GOLDEN=1 ./build/goal_strategy/test_graph_loader`, then review the diff. The editor has
+self tests too: serve `src/` (`python3 -m http.server`) and open
+`.../tools/graph_editor/index.html?file=../../strategies/coupe2027.yaml&selftest=1`.
 
 # What to do for a new year
 A lot!
@@ -144,10 +218,9 @@ A lot!
 - Define the new actions (ex: krabilib/stragie/gardeManger.cpp)
 - Define a new coupe202X.cpp file, with:
   - How to visualize the actions (debugEtapes)
-  - A new graph, in the constructor:
-    - The new etapes with actions (int my_first_etape = Etape::makeEtape)
-    - How are they linked (Etape::get(my_first_etape)->addVoisin(my_second_etape))
+  - The registry of the action types, and `loadGraph(...)` in the constructor
   - Define the scoring (getScoreEtape)
+- Copy the previous `strategies/coupe202X.yaml`, set the table image, and draw the new graph (editor or by hand)
 - If needed, add a new actuator (ex: bilig)
 - Modify main.cpp, with "#ifdef YEAR_202X" => adapt all the year-specific sections
 - Go from there. Whenever you have something that compiles, you can start the goal_strategy (`krabi && ros2 launch goal_strategy goal_strat_launch.py`), and view the graph on rviz/foxglove

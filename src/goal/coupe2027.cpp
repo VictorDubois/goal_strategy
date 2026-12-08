@@ -27,11 +27,15 @@ Position Coupe2027::positionCAbsolute(double x_yellow_from_top_left, double y_ye
 /**
  * @brief Initialize the graph of goals based on the color
  *
- * All the coordinates below are placeholders (the figures of the rules are not in the text).
+ * The graph (positions, edges, gating) is in strategies/coupe2027.yaml. Edit it by hand or with
+ * tools/graph_editor/index.html. Only the C++ specific tweaks belong here.
  *
  * @param isYellow
+ * @param a_graph_file path of the YAML graph
  */
-Coupe2027::Coupe2027(const bool isYellow, rclcpp::Node::SharedPtr a_node)
+Coupe2027::Coupe2027(const bool isYellow,
+                     rclcpp::Node::SharedPtr a_node,
+                     const std::string& a_graph_file)
   : StrategieV3(isYellow, true)
   , m_node(a_node)
 {
@@ -41,43 +45,25 @@ Coupe2027::Coupe2027(const bool isYellow, rclcpp::Node::SharedPtr a_node)
 
     m_tableau_etapes_total = Etape::initTableauEtapeTotal(NOMBRE_ETAPES);
 
-    // The base (salle du trone) is also the starting point
-    int base = Etape::makeEtape(positionC(-1.25f, -0.0f), "BASE", Etape::DEPART);
+    // Types of action usable in the YAML file. To add one: write the MediumLevelAction, then
+    // register it here (the editor shows unknown types generically).
+    krabi_graph::ActionRegistry l_registry;
+    l_registry.add<CarrierePierres>("CARRIERE_PIERRES");
+    l_registry.add("EMPLACEMENT_MUR",
+                   [](const Pose& goal, const Pose& area, const YAML::Node& params)
+                   {
+                       auto* l_mur = new EmplacementMur(goal, area);
+                       l_mur->setPorte(params["porte"].as<bool>(false));
+                       return l_mur;
+                   });
+    l_registry.add<EmplacementTour>("EMPLACEMENT_TOUR");
+    l_registry.add<Graal>("GRAAL");
 
-    // TODO: orientation of the robot (angle) depends on the actuator used
-    float reach = 0.22f; // Distance between the actuator and the center of the wheels, in meters
+    loadGraph(a_graph_file, l_registry);
 
-    int carriere_us_1
-      = Etape::makeEtape(new CarrierePierres(Pose(positionC(-1.0f + reach, -0.4f), Angle(0)),
-                                             Pose(positionC(-1.0f, -0.4f), Angle(0))),
-                         "carriere_us_1");
-
-    int emplacement_mur_us_1
-      = Etape::makeEtape(new EmplacementMur(Pose(positionC(-1.0f + reach, -0.75f), Angle(0)),
-                                            Pose(positionC(-1.0f, -0.75f), Angle(0))),
-                         "emplacement_mur_us_1");
-
-    int emplacement_tour_us_1
-      = Etape::makeEtape(new EmplacementTour(Pose(positionC(-0.5f + reach, -0.75f), Angle(0)),
-                                             Pose(positionC(-0.5f, -0.75f), Angle(0))),
-                         "emplacement_tour_us_1");
-
-    // The Graal is picked up in the base and carried on top of the robot until the end
-    int graal = Etape::makeEtape(new Graal(Pose(positionC(-1.35f, 0.1f), Angle(0))), "graal");
-
-    int point_passage_centre = Etape::makeEtape(positionC(-0.7f, -0.2f), Etape::POINT_PASSAGE);
-
-    Etape::get(base)->addVoisins(graal, emplacement_mur_us_1, point_passage_centre);
-    Etape::get(graal)->addVoisin(base);
-    Etape::get(emplacement_mur_us_1)->addVoisins(base, point_passage_centre);
-    Etape::get(carriere_us_1)->addVoisins(point_passage_centre, emplacement_tour_us_1);
-    Etape::get(emplacement_tour_us_1)->addVoisins(carriere_us_1, point_passage_centre);
-    Etape::get(point_passage_centre)
-      ->addVoisins(base, emplacement_mur_us_1, carriere_us_1, emplacement_tour_us_1);
-
-    m_numero_etape_garage = base; // Must be set!
-
-    m_nombre_etapes = Etape::getTotalEtapes();
+    // C++ tweaks of the loaded graph, by id, e.g.:
+    // etape("graal")->setBoostManuelDeScore(2);
+    etape("point_passage_centre")->addVoisins(etape("emplacement_tour_2")->getNumero());
 
     // Lancer Dijkstra
     startDijkstra();

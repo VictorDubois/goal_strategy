@@ -1,0 +1,232 @@
+# Strategy graph of the Coupe 2026 ("Winter is coming").
+#
+# Loaded by Coupe2026 (src/goal/coupe2026.cpp). Format: see the README, section
+# "Editing the strategy graph". Graphical editor: tools/graph_editor/index.html
+#
+# Coordinates are in meters, in the map frame, for BLUE. Yellow is mirrored by positionC()
+# (x -> -x); the angles are NOT mirrored, hence the per-color constants below.
+#
+#  ____________________________________________________
+# |                       Grenier                    NID|
+# |                                                     |
+# |                        x                            |
+# |                      <----o                         |
+# |                           |                         |
+# |                           v y                       |
+# |___________________________Thermometre______________ |
+#                         PUBLIC
+
+year: 2026
+
+table:
+  image: ../../../krabi_description/models/Table2026/table2026.png # relative to this file
+  width: 3.0
+  height: 2.0
+
+constants:
+  reach: 0.22 # Offset billig / center of the wheels, in Y, in meters
+  reachDepose: reach + 0.075
+  reachDeposeCentre: reach
+  offset_GD: pi # actuator on the left = 0, on the right = pi
+  offset_billig_X: {yellow: -0.0077, blue: 0.0077} # Offset billig / wheels axis, in X
+  offset_BY: {yellow: 0, blue: pi}
+
+garage: nid
+
+nodes:
+  - id: nid
+    type: DEPART
+    name: NID
+    pos: [-1.1, -0.75]
+
+  # Zones de ramassage
+  - id: zone_de_ramassage_nid_petit_cote
+    type: ZONE_DE_RAMASSAGE
+    goal: [-1.325 + reach, -0.2 + offset_billig_X, 0 + offset_BY]
+    area: [-1.325, -0.2, 0 + offset_BY]
+  - id: point_passage_zone_de_ramassage_nid_petit_cote
+    pos: [-1.325 + reach, -0.4 + offset_billig_X]
+  - id: zone_de_ramassage_public_petit_cote
+    type: ZONE_DE_RAMASSAGE
+    goal: [-1.325 + reach, 0.6 + offset_billig_X, 0 + offset_BY]
+    area: [-1.325, 0.6, 0 + offset_BY]
+  - id: zone_de_ramassage_public_grand_cote
+    type: ZONE_DE_RAMASSAGE
+    name: zone_de_ramassage_public_petit_cote
+    goal: [-0.4 + offset_billig_X, 0.825 - reach, -pi / 2 + offset_GD]
+    area: [-0.4, 0.825, -pi / 2 + offset_GD]
+  - id: zone_de_ramassage_centre
+    type: ZONE_DE_RAMASSAGE
+    name: zone_de_ramassage_public_petit_cote
+    goal: [-0.35 - offset_billig_X, 0.2 + reach, pi / 2 + offset_GD]
+    area: [-0.35, 0.2, pi / 2 + offset_GD]
+    linked: [zone_de_ramassage_centre_from_top]
+    activate_after: [point_passage_zone_de_ramassage_centre]
+  - id: zone_de_ramassage_centre_from_top
+    type: ZONE_DE_RAMASSAGE
+    goal: [-0.35 + offset_billig_X, 0.2 - reach, -pi / 2 + offset_GD]
+    area: [-0.35, 0.2, -pi / 2 + offset_GD]
+    linked: [zone_de_ramassage_centre]
+    activate_after: [point_passage_zone_de_ramassage_centre]
+  - id: point_passage_zone_de_ramassage_centre
+    pos: [-0.35, 0.2]
+    active: false # once the caisses are taken, the robot can drive through
+
+  # ######### Autre cote ##############
+  - id: zone_de_ramassage_nid_petit_cote_autre
+    type: ZONE_DE_RAMASSAGE
+    name: zone_de_ramassage_nid_petit_cote
+    goal: [1.325 - reach, -0.2 - offset_billig_X, pi + offset_BY]
+    area: [1.325, -0.2, pi + offset_BY]
+  - id: zone_de_ramassage_public_petit_cote_autre
+    type: ZONE_DE_RAMASSAGE
+    name: zone_de_ramassage_public_petit_cote
+    goal: [1.325 - reach, 0.6 - offset_billig_X, pi + offset_BY]
+    area: [1.325, 0.6, pi + offset_BY]
+  - id: zone_de_ramassage_public_grand_cote_autre
+    type: ZONE_DE_RAMASSAGE
+    name: zone_de_ramassage_public_petit_cote
+    goal: [0.4 + offset_billig_X, 0.825 - reach, -pi / 2 + offset_GD]
+    area: [0.4, 0.825, -pi / 2 + offset_GD]
+  - id: zone_de_ramassage_centre_autre
+    type: ZONE_DE_RAMASSAGE
+    name: zone_de_ramassage_public_petit_cote
+    goal: [0.35 - offset_billig_X, 0.2 + reach, pi / 2 + offset_GD]
+    area: [0.35, 0.2, pi / 2 + offset_GD]
+    linked: [zone_de_ramassage_centre_autre_from_top]
+    activate_after: [point_passage_zone_de_ramassage_centre_autre]
+  - id: zone_de_ramassage_centre_autre_from_top
+    type: ZONE_DE_RAMASSAGE
+    name: zone_de_ramassage_public_petit_cote_from_top
+    goal: [0.35 + offset_billig_X, 0.2 - reach, -pi / 2 + offset_GD]
+    area: [0.35, 0.2, -pi / 2 + offset_GD]
+    linked: [zone_de_ramassage_centre_autre]
+    activate_after: [point_passage_zone_de_ramassage_centre_autre]
+  - id: point_passage_zone_de_ramassage_centre_autre
+    pos: [0.35, 0.2]
+    active: false
+
+  # Garde mangers
+  - id: garde_manger_petit_cote
+    type: GARDE_MANGER
+    goal: [-1.4 + reachDepose, 0.2 + offset_billig_X, 0 + offset_BY]
+    area: [-1.4, 0.2, 0 + offset_BY]
+  - id: garde_manger_public_us
+    type: GARDE_MANGER
+    goal: [-0.8 + offset_billig_X, 0.9 - reachDepose, -pi / 2 + offset_GD]
+    area: [-0.8, 0.9, -pi / 2 + offset_GD]
+  - id: garde_manger_public_milieu
+    type: GARDE_MANGER
+    goal: [0.0 + offset_billig_X, 0.9 - reachDepose, -pi / 2 + offset_GD]
+    area: [0.0, 0.9, -pi / 2 + offset_GD]
+  - id: garde_manger_centre_us
+    type: GARDE_MANGER
+    goal: [-0.7 - offset_billig_X, 0.2 + reachDeposeCentre, pi / 2 + offset_GD]
+    area: [-0.7, 0.2, pi / 2 + offset_GD]
+    linked: [garde_manger_centre_us_from_top]
+  - id: garde_manger_centre_us_from_top
+    type: GARDE_MANGER
+    goal: [-0.7 + offset_billig_X, 0.2 - reachDeposeCentre, -pi / 2 + offset_GD]
+    area: [-0.7, 0.2, -pi / 2 + offset_GD]
+    linked: [garde_manger_centre_us]
+  - id: garde_manger_centre_milieu
+    type: GARDE_MANGER
+    goal: [0.0 - offset_billig_X, 0.2 + reachDeposeCentre, pi / 2 + offset_GD]
+    area: [0.0, 0.2, pi / 2 + offset_GD]
+    linked: [garde_manger_centre_milieu_from_top]
+  - id: garde_manger_centre_milieu_from_top
+    type: GARDE_MANGER
+    name: garde_manger_centre_milieu
+    goal: [0.0 + offset_billig_X, 0.2 - reachDeposeCentre, -pi / 2 + offset_GD]
+    area: [0.0, 0.2, -pi / 2 + offset_GD]
+    linked: [garde_manger_centre_milieu]
+  - id: garde_manger_frigo_us # not connected
+    type: GARDE_MANGER
+    goal: [-0.25 - offset_billig_X, -0.45 + reachDepose, pi / 2 + offset_GD]
+    area: [-0.25, -0.45, pi / 2 + offset_GD]
+
+  # ######### Autre cote ##############
+  - id: garde_manger_petit_cote_them
+    type: GARDE_MANGER
+    goal: [1.4 - reachDepose, 0.2 - offset_billig_X, pi + offset_BY]
+    area: [1.4, 0.2, pi + offset_BY]
+  - id: garde_manger_public_them
+    type: GARDE_MANGER
+    goal: [0.8 + offset_billig_X, 0.9 - reachDepose, -pi / 2 + offset_GD]
+    area: [0.8, 0.9, -pi / 2 + offset_GD]
+  - id: garde_manger_centre_them
+    type: GARDE_MANGER
+    goal: [0.7 - offset_billig_X, 0.2 + reachDeposeCentre, pi / 2 + offset_GD]
+    area: [0.7, 0.2, pi / 2 + offset_GD]
+    linked: [garde_manger_centre_them_from_top]
+  - id: garde_manger_centre_them_from_top
+    type: GARDE_MANGER
+    goal: [0.7 + offset_billig_X, 0.2 - reachDeposeCentre, -pi / 2 + offset_GD]
+    area: [0.7, 0.2, -pi / 2 + offset_GD]
+    linked: [garde_manger_centre_them]
+  - id: garde_manger_frigo_them # not connected
+    type: GARDE_MANGER
+    goal: [0.25 + offset_billig_X, -0.45 + reachDepose, pi / 2 + offset_GD]
+    area: [0.25, -0.45, pi / 2 + offset_GD]
+  # Thermometre (disabled):
+  # - id: debut_thermometre
+  #   type: THERMOMETRE
+  #   goal: [-0.2, 1.0 - 0.3, pi / 2 + offset_GD]
+  #   area: [-0.2, 1.0, pi / 2 + offset_GD]
+  #   fin_action: fin_thermometre
+  # - id: fin_thermometre
+  #   pos: [-0.8, 1.0 - 0.3]
+
+edges:
+  - [nid, zone_de_ramassage_nid_petit_cote]
+  - [zone_de_ramassage_nid_petit_cote, zone_de_ramassage_public_petit_cote]
+  - [zone_de_ramassage_public_petit_cote, zone_de_ramassage_public_grand_cote]
+  - [garde_manger_petit_cote, zone_de_ramassage_nid_petit_cote]
+  - [garde_manger_petit_cote, zone_de_ramassage_public_petit_cote]
+  - [garde_manger_public_us, garde_manger_petit_cote]
+  - [garde_manger_public_us, garde_manger_centre_us]
+  - [garde_manger_public_us, zone_de_ramassage_public_petit_cote]
+  - [garde_manger_public_us, zone_de_ramassage_public_grand_cote]
+  - [garde_manger_centre_us, zone_de_ramassage_public_petit_cote]
+  - [garde_manger_centre_us, zone_de_ramassage_centre]
+  - [zone_de_ramassage_public_grand_cote, garde_manger_centre_us, oneway]
+  - [garde_manger_public_milieu, zone_de_ramassage_public_grand_cote]
+  - [garde_manger_public_milieu, zone_de_ramassage_public_grand_cote_autre]
+  - [zone_de_ramassage_centre, garde_manger_public_milieu, oneway]
+  - [zone_de_ramassage_centre_autre, garde_manger_public_milieu, oneway]
+  - [garde_manger_centre_milieu, garde_manger_public_milieu]
+  - [garde_manger_centre_milieu, zone_de_ramassage_centre]
+  - [garde_manger_centre_milieu, zone_de_ramassage_centre_autre]
+  - [zone_de_ramassage_public_grand_cote, garde_manger_centre_milieu, oneway]
+  - [zone_de_ramassage_public_grand_cote_autre, garde_manger_centre_milieu, oneway]
+  - [point_passage_zone_de_ramassage_centre, zone_de_ramassage_centre]
+  - [point_passage_zone_de_ramassage_centre, zone_de_ramassage_centre_from_top]
+  - [point_passage_zone_de_ramassage_centre_autre, zone_de_ramassage_centre_autre]
+  - [point_passage_zone_de_ramassage_centre_autre, zone_de_ramassage_centre_autre_from_top]
+  # Autre cote
+  - [garde_manger_petit_cote_them, zone_de_ramassage_nid_petit_cote_autre]
+  - [garde_manger_petit_cote_them, zone_de_ramassage_public_petit_cote_autre]
+  - [zone_de_ramassage_public_grand_cote, zone_de_ramassage_public_grand_cote_autre]
+  - [zone_de_ramassage_public_grand_cote_autre, zone_de_ramassage_centre, oneway]
+  - [zone_de_ramassage_public_petit_cote_autre, zone_de_ramassage_public_grand_cote_autre]
+  - [zone_de_ramassage_nid_petit_cote_autre, zone_de_ramassage_public_petit_cote_autre]
+  - [garde_manger_public_them, garde_manger_petit_cote_them]
+  - [garde_manger_public_them, garde_manger_centre_them]
+  - [garde_manger_public_them, zone_de_ramassage_public_petit_cote_autre]
+  - [garde_manger_public_them, zone_de_ramassage_public_grand_cote_autre]
+  - [garde_manger_centre_them, zone_de_ramassage_public_petit_cote_autre]
+  - [garde_manger_centre_them, zone_de_ramassage_centre_autre]
+  # From top
+  - [garde_manger_centre_us_from_top, zone_de_ramassage_nid_petit_cote]
+  - [garde_manger_centre_us_from_top, zone_de_ramassage_centre_from_top]
+  - [garde_manger_centre_them_from_top, zone_de_ramassage_nid_petit_cote_autre]
+  - [garde_manger_centre_them_from_top, zone_de_ramassage_centre_autre_from_top]
+  - [garde_manger_centre_milieu_from_top, zone_de_ramassage_centre_from_top]
+  - [garde_manger_centre_milieu_from_top, zone_de_ramassage_centre_autre_from_top]
+
+# Drawing hints for the graph editor only (ignored by the robot)
+editor:
+  types:
+    ZONE_DE_RAMASSAGE: {color: "#005b8c", size: [0.15, 0.05]}
+    GARDE_MANGER: {color: "#dedede", size: [0.2, 0.2]}
+    THERMOMETRE: {color: "#ff0000", size: [0.1, 0.1]}

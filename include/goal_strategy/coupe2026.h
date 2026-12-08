@@ -2,6 +2,7 @@
 
 #define NOMBRE_ETAPES 50
 
+#include "goal_strategy/strategyFile.h"
 #include "krabilib/strategie/etape.h"
 #include "krabilib/strategie/gardeManger.h"
 #include "krabilib/strategie/strategiev3.h"
@@ -17,7 +18,9 @@
 class Coupe2026 : public StrategieV3
 {
 public:
-    Coupe2026(bool isYellow, rclcpp::Node::SharedPtr a_node);
+    Coupe2026(bool isYellow,
+              rclcpp::Node::SharedPtr a_node,
+              const std::string& a_graph_file = strategyFile("coupe2026.yaml"));
     void debugEtapes(visualization_msgs::msg::MarkerArray& ma);
     void etape_type_to_marker(visualization_msgs::msg::Marker& m, Etape* e);
 

@@ -17,6 +17,16 @@ Position MediumLevelAction::getGoalPosition()
     return goalPosition;
 }
 
+Pose MediumLevelAction::getGoalPose()
+{
+    return Pose(goalPosition, Angle(0));
+}
+
+Pose MediumLevelAction::getAreaCenter()
+{
+    return getGoalPose();
+}
+
 bool MediumLevelAction::getGoBack()
 {
     return goBack;

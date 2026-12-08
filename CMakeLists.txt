@@ -30,6 +30,8 @@ find_package(tf2_ros REQUIRED)
 find_package(tf2_geometry_msgs REQUIRED)
 find_package(diagnostic_updater REQUIRED)
 find_package(std_srvs REQUIRED)
+find_package(yaml-cpp REQUIRED)
+find_package(ament_index_cpp REQUIRED)
 
 include_directories(include)
 
@@ -54,7 +56,9 @@ add_library(krabilib_strat
   src/krabilib/strategie/constructionMur.cpp
   src/krabilib/strategie/constructionTour.cpp
   src/krabilib/strategie/graal.cpp
+  src/krabilib/strategie/graphLoader.cpp
 )
+target_link_libraries(krabilib_strat yaml-cpp)
 
 add_executable(goal_strategy_node
   src/goal/node_main.cpp
@@ -79,6 +83,7 @@ target_link_libraries(goal_strategy_node krabilib_strat krabilib )
 
 ament_target_dependencies(goal_strategy_node 
   rclcpp
+  ament_index_cpp
   geometry_msgs
   std_msgs 
   krabi_msgs
@@ -140,7 +145,7 @@ if(BUILD_TESTING)
   target_include_directories(test_coupe2026 PRIVATE include)
   target_link_libraries(test_coupe2026 krabilib_strat krabilib)
   ament_target_dependencies(test_coupe2026
-    rclcpp geometry_msgs std_msgs krabi_msgs visualization_msgs
+    rclcpp ament_index_cpp geometry_msgs std_msgs krabi_msgs visualization_msgs
     tf2_eigen tf2_ros tf2_geometry_msgs diagnostic_updater std_srvs)
 
   # --- Integration tests for the mission-planning engine (StrategieV3 + Dijkstra + Etape) ---
@@ -152,6 +157,21 @@ if(BUILD_TESTING)
   target_link_libraries(test_mission_graph krabilib_strat krabilib)
   ament_target_dependencies(test_mission_graph
     rclcpp geometry_msgs tf2_eigen tf2_ros tf2_geometry_msgs diagnostic_updater std_srvs)
+
+  # --- YAML graph loader: expressions, format, errors + golden dumps of the year graphs ---
+  ament_add_gtest(test_graph_loader
+    test/test_graph_loader.cpp
+    src/goal/coupe2026.cpp
+    src/goal/coupe2027.cpp
+  )
+  target_include_directories(test_graph_loader PRIVATE include)
+  target_compile_definitions(test_graph_loader PRIVATE
+    GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/golden"
+    STRATEGIES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/strategies")
+  target_link_libraries(test_graph_loader krabilib_strat krabilib)
+  ament_target_dependencies(test_graph_loader
+    rclcpp geometry_msgs std_msgs krabi_msgs visualization_msgs ament_index_cpp
+    tf2_eigen tf2_ros tf2_geometry_msgs diagnostic_updater)
 
   # --- Basic ROS 2 node tests: construction + pub/sub/service wiring + tirette->RUN ---
   # Compiles the full node implementation EXCEPT node_main.cpp (avoids a second main()).
@@ -178,7 +198,7 @@ if(BUILD_TESTING)
   target_include_directories(test_goal_strat_node PRIVATE include)
   target_link_libraries(test_goal_strat_node krabilib_strat krabilib)
   ament_target_dependencies(test_goal_strat_node
-    rclcpp geometry_msgs std_msgs krabi_msgs visualization_msgs
+    rclcpp ament_index_cpp geometry_msgs std_msgs krabi_msgs visualization_msgs
     tf2_eigen tf2_ros tf2_geometry_msgs diagnostic_updater std_srvs)
 
   # --- The recalage bordure, from the service to the end of the sequence, with a fake robot ---
@@ -196,7 +216,7 @@ endif()
 
 ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
 
-install(DIRECTORY launch
+install(DIRECTORY launch strategies
   DESTINATION share/${PROJECT_NAME})
 
 install(DIRECTORY include/krabilib

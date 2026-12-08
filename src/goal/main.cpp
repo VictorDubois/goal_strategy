@@ -496,6 +496,17 @@ void GoalStrat::initTF()
     // m_tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*m_tf_buffer_);
 }
 
+std::string GoalStrat::graphFile(const std::string& a_default_name)
+{
+    std::string l_file = this->get_parameter("graph_file").as_string();
+    if (l_file.empty())
+    {
+        l_file = strategyFile(a_default_name);
+    }
+    RCLCPP_INFO_STREAM(this->get_logger(), "Strategy graph: " << l_file);
+    return l_file;
+}
+
 GoalStrat::GoalStrat()
   : Node("goal_strat")
 //: m_tf_listener(m_tf_buffer)
@@ -1511,6 +1522,10 @@ void GoalStrat::init()
     m_timeout_orient = 5; // sec
     m_is_first_action = true;
 
+    // Strategy graph (YAML). Empty = the file installed with the package. Set it to the file in
+    // the sources to try a modified graph without rebuilding.
+    this->declare_parameter("graph_file", "");
+
     // Choose side
     this->declare_parameter("isBlue", true);
     m_is_blue = this->get_parameter("isBlue").as_bool();
@@ -1560,10 +1575,10 @@ void GoalStrat::init()
     }
 #elif defined(YEAR_2026)
     m_strat_graph = std::make_unique<Coupe2026>(
-      !m_is_blue, rclcpp::Node::SharedPtr(this, [](rclcpp::Node*) {}));
+      !m_is_blue, rclcpp::Node::SharedPtr(this, [](rclcpp::Node*) {}), graphFile("coupe2026.yaml"));
 #elif defined(YEAR_2027)
     m_strat_graph = std::make_unique<Coupe2027>(
-      !m_is_blue, rclcpp::Node::SharedPtr(this, [](rclcpp::Node*) {}));
+      !m_is_blue, rclcpp::Node::SharedPtr(this, [](rclcpp::Node*) {}), graphFile("coupe2027.yaml"));
 #endif
 
     m_strat_graph->update();

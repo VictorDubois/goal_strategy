@@ -4,6 +4,7 @@ import launch_ros.actions
 from launch_ros.parameter_descriptions import ParameterValue
 from launch.substitutions import Command, LaunchConfiguration, PythonExpression
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.conditions import IfCondition
 
 def generate_launch_description():
     isBlue_value = LaunchConfiguration('isBlue')
@@ -12,6 +13,7 @@ def generate_launch_description():
     zRobotOrientation_value = LaunchConfiguration('zRobotOrientation')
     use_sim_time_value = LaunchConfiguration('use_sim_time')
     use_lidar_loc_value = LaunchConfiguration('use_lidar_loc')
+    graph_file_value = LaunchConfiguration('graph_file')
 
     isBlue_launch_arg = DeclareLaunchArgument(
         'isBlue',
@@ -36,11 +38,18 @@ def generate_launch_description():
     use_lidar_loc_launch_arg = DeclareLaunchArgument(
         'use_lidar_loc',
         default_value='False'
+    # Strategy graph (YAML), e.g. graph_file:=$PWD/strategies/coupe2027.yaml to try a modified
+    # graph without rebuilding. Empty = the file installed with the package.
+    graph_file_launch_arg = DeclareLaunchArgument(
+        'graph_file',
+        default_value=''
     )
     return LaunchDescription([
         use_lidar_loc_launch_arg,
         isBlue_launch_arg, xRobotPos_launch_arg, yRobotPos_launch_arg, zRobotOrientation_launch_arg,
-        use_sim_time_launch_arg,
+        use_sim_time_launch_arg, graph_file_launch_arg,
+        launch_ros.actions.SetParameter(name='graph_file', value=graph_file_value,
+            condition=IfCondition(PythonExpression(["'", graph_file_value, "' != ''"]))),
         launch_ros.actions.SetParameter(name='isBlue', value=isBlue_value),
         launch_ros.actions.SetParameter(name='xRobotPos', value=xRobotPos_value),
         launch_ros.actions.SetParameter(name='yRobotPos', value=yRobotPos_value),

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "krabilib/strategie/dijkstra.h"
+#include "krabilib/strategie/graphLoader.h"
 #include "krabilib/strategie/mediumLevelAction.h"
 
 class StrategieV3
@@ -68,6 +69,25 @@ public:
      */
     void setDistancesFromRobotsToEtapes(std::vector<Position> a_potential_other_robots);
 
+    /**
+     * @brief Build the graph from a YAML file (see graphLoader.h) and set the garage.
+     *
+     * Call it in the constructor of the year, before startDijkstra(). After it, the nodes
+     * can be tweaked in C++ by their id: etape("graal")->setBoostManuelDeScore(2).
+     *
+     * @throws krabi_graph::GraphLoadError with the file and line of the problem
+     */
+    void loadGraph(const std::string& a_path, const krabi_graph::ActionRegistry& a_registry);
+
+    /** @brief Etape of the loaded graph by its id in the file. Throws std::out_of_range */
+    Etape* etape(const std::string& a_id);
+
+    /** @brief Number of the Etape of the loaded graph by its id. Throws std::out_of_range */
+    int etapeIndex(const std::string& a_id);
+
+    /** @brief Constant of the loaded file, resolved for the color. Throws std::out_of_range */
+    double graphConstant(const std::string& a_name);
+
 protected:
     bool m_yellow;
     bool m_use_x_symetry;
@@ -113,6 +133,9 @@ protected:
 
     /** @brief Robot vu pour toutes les etapes autour de celle en cours */
     void robotVuDansCetteZone();
+
+    /** @brief What loadGraph() built (id -> Etape number, constants) */
+    krabi_graph::LoadedGraph m_graph;
 
 private:
     bool updateScores();

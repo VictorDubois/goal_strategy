@@ -115,6 +115,9 @@ private:
     void alignWithAngle(Angle a_angle, Position a_position);
     bool alignWithAngleWithTimeout(Angle angle);
     void goToNextMission();
+
+    /** @brief The graph_file parameter if set, else the installed strategies/<a_default_name> */
+    std::string graphFile(const std::string& a_default_name);
     void setMaxSpeedAtArrival();
     void clamp_mode();
     bool recule(rclcpp::Duration a_time);

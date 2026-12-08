@@ -1,0 +1,132 @@
+# Strategy graph of the Coupe 2027.
+#
+# Loaded by Coupe2027 (src/goal/coupe2027.cpp). Format: see the README, section
+# "Editing the strategy graph". Graphical editor: tools/graph_editor/index.html
+#
+# Coordinates are in meters, in the map frame, for BLUE. Yellow is mirrored by positionC()
+# (x -> -x); the angles are NOT mirrored (use per-color constants if needed).
+# All the coordinates below are placeholders (the figures of the rules are not in the text).
+#
+#  ____________________________________________________
+# |                                                     |
+# |                        x                            |
+# |                      <----o              OUR CHATEAU|
+# |                           |                         |
+# |                           v y                       |
+# |____________________________________________________ |
+#                         PUBLIC
+
+year: 2027
+
+table:
+  # image: table2027.png # TODO: image of the table from the rules, relative to this file
+  width: 3.0
+  height: 2.0
+  image: image.png
+
+constants:
+  reach: 0.22
+  colorMul: {yellow: -1, blue: 1}
+  colorPi: {yellow: pi, blue: 0}
+  # TODO: orientation of the robot (angle) depends on the actuator used
+
+garage: base
+
+nodes:
+  # The base (salle du trone) is also the starting point: it must stay the first node
+  - id: base
+    type: DEPART
+    name: BASE
+    pos: [-1.25, 0.0]
+
+  - id: carriere_us_fond_1
+    type: CARRIERE_PIERRES
+    goal: [-0.75, -0.94, pi/2]
+
+  - id: emplacement_tour_us_1
+    type: EMPLACEMENT_TOUR
+    goal: [-1, 0.6, colorPi+colorMul*3*pi/8]
+
+  # The Graal is picked up in the base and carried on top of the robot until the end
+  - id: graal
+    type: GRAAL
+    goal: [-1.455, 0.15, 0]
+
+  - id: point_passage_centre
+    pos: [-0.925, 0]
+  - id: emplacement_mur_1
+    type: EMPLACEMENT_MUR
+    goal: [-1.25, reach+0.6, pi/2]
+    area: [-1.25, 0.6, pi/2]
+  - id: emplacement_mur_2
+    type: EMPLACEMENT_MUR
+    goal: [reach/(1.44)-1+(0.85-0.5)/2, reach/1.44+0.25+(0.6-0.25)/2, colorPi+pi/4*colorMul]
+    area: [-1+(0.85-0.5)/2, 0.25+(0.6-0.25)/2, colorPi+pi/4*colorMul]
+  - id: emplacement_mur_3
+    type: EMPLACEMENT_MUR
+    goal: [reach-1+0.35, 0, colorPi]
+    area: [-1+0.35, 0, colorPi]
+  - id: emplacement_mur_4
+    type: EMPLACEMENT_MUR
+    goal: [reach/1.44-1+(0.85-0.5)/2, -reach/1.44-(0.25+(0.6-0.25)/2), colorPi-pi/4*colorMul]
+    area: [-1+(0.85-0.5)/2, -(0.25+(0.6-0.25)/2), colorPi-pi/4*colorMul]
+  - id: emplacement_mur_5
+    type: EMPLACEMENT_MUR
+    goal: [-1.25, -reach-0.6, -pi/2]
+    area: [-1.25, -0.6, -pi/2]
+  - id: emplacement_tour_1
+    type: EMPLACEMENT_TOUR
+    goal: [-0.65, 0.25, colorPi+colorMul*pi/8]
+  - id: emplacement_tour_2
+    type: EMPLACEMENT_TOUR
+    goal: [-0.65, -0.25, colorPi-colorMul*pi/8]
+  - id: emplacement_tour_3
+    type: EMPLACEMENT_TOUR
+    goal: [-1, -0.6, colorPi-3*pi/8*colorMul]
+  - id: carriere_us_fond_2
+    type: CARRIERE_PIERRES
+    goal: [-0.25, -0.94, pi/2]
+  - id: carriere_us_publique_1
+    type: CARRIERE_PIERRES
+    goal: [-0.75, 0.94, -pi/2]
+  - id: carriere_us_publique_2
+    type: CARRIERE_PIERRES
+    goal: [-0.25, 0.94, -pi/2]
+  - id: carriere_common_fond
+    type: CARRIERE_PIERRES
+    goal: [0, -0.5, pi]
+  - id: carriere_common_publique
+    type: CARRIERE_PIERRES
+    goal: [0, 0.5, pi]
+  - id: carriere_them_fond_1
+    type: CARRIERE_PIERRES
+    goal: [0.25, -0.94, pi/2]
+  - id: carriere_them_fond_2
+    type: CARRIERE_PIERRES
+    goal: [0.75, -0.94, pi/2]
+  - id: carriere_them_publique_1
+    type: CARRIERE_PIERRES
+    goal: [0.25, 0.94, -pi/2]
+  - id: carriere_them_publique_2
+    type: CARRIERE_PIERRES
+    goal: [0.75, 0.94, -pi/2]
+  - id: pp_1
+    pos: [-0.405, -0.5700000000000001]
+  - id: pp_2
+    pos: [-0.2, 0]
+
+edges:
+  - [base, graal]
+  - [base, point_passage_centre]
+  - [emplacement_tour_us_1, point_passage_centre]
+  - [pp_2, pp_1]
+  - [carriere_common_fond, pp_1]
+  - [pp_2, emplacement_mur_3]
+
+# Drawing hints for the graph editor only (ignored by the robot)
+editor:
+  types:
+    CARRIERE_PIERRES: {color: "#996633", size: [0.11, 0.32]} # 3 pierres
+    EMPLACEMENT_MUR: {color: "#cccccc", size: [0.2, 0.4]}
+    EMPLACEMENT_TOUR: {color: "#808080", size: [0.2, 0.2], shape: circle}
+    GRAAL: {color: "#ffcc00", size: [0.06, 0.06]}

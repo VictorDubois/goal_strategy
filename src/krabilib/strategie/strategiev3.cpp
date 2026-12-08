@@ -43,6 +43,39 @@ Position StrategieV3::positionC(double x_yellow, double y_yellow)
     return positionC(Distance(x_yellow), Distance(y_yellow));
 }
 
+void StrategieV3::loadGraph(const std::string& a_path,
+                            const krabi_graph::ActionRegistry& a_registry)
+{
+    m_graph = krabi_graph::loadGraphFile(a_path, *this, a_registry);
+    m_numero_etape_garage = m_graph.garage;
+    m_nombre_etapes = Etape::getTotalEtapes();
+}
+
+int StrategieV3::etapeIndex(const std::string& a_id)
+{
+    auto it = m_graph.ids.find(a_id);
+    if (it == m_graph.ids.end())
+    {
+        throw std::out_of_range("no etape with id '" + a_id + "' in the graph file");
+    }
+    return it->second;
+}
+
+Etape* StrategieV3::etape(const std::string& a_id)
+{
+    return Etape::get(etapeIndex(a_id));
+}
+
+double StrategieV3::graphConstant(const std::string& a_name)
+{
+    auto it = m_graph.constants.find(a_name);
+    if (it == m_graph.constants.end())
+    {
+        throw std::out_of_range("no constant '" + a_name + "' in the graph file");
+    }
+    return it->second;
+}
+
 double StrategieV3::getRemainingTime()
 {
     return m_remaining_time_ms / 1000.f;

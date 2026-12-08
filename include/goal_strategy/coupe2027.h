@@ -2,6 +2,7 @@
 
 #define NOMBRE_ETAPES 50
 
+#include "goal_strategy/strategyFile.h"
 #include "krabilib/strategie/carrierePierres.h"
 #include "krabilib/strategie/constructionMur.h"
 #include "krabilib/strategie/constructionTour.h"
@@ -26,7 +27,9 @@
 class Coupe2027 : public StrategieV3
 {
 public:
-    Coupe2027(bool isYellow, rclcpp::Node::SharedPtr a_node);
+    Coupe2027(bool isYellow,
+              rclcpp::Node::SharedPtr a_node,
+              const std::string& a_graph_file = strategyFile("coupe2027.yaml"));
     void debugEtapes(visualization_msgs::msg::MarkerArray& ma);
     void etape_type_to_marker(visualization_msgs::msg::Marker& m, Etape* e);
 
@@ -43,7 +46,7 @@ public:
     Position getParkedPosition()
     {
         // TODO: the robot will need to go around the built castle
-        return positionC(-1.25f, -0.0f);
+        return etape("base")->getPosition();
     };
 
     /** @brief True if the PAMIs of the opponent can attack (the robot must be in its base) */

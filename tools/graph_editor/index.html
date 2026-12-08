@@ -1,0 +1,1593 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Krabi graph editor</title>
+<!--
+  Graphical editor of the strategy graphs (goal_strategy/strategies/coupe20XX.yaml).
+
+  Open it in Chrome/Chromium (double-click, or `xdg-open tools/graph_editor/index.html`), then
+  "Open folder" on the workspace `src/` (to see the table image) or on `strategies/`.
+  Saving writes the YAML in place, keeping the comments. Firefox: "Open file", save = download.
+
+  Also: index.html?file=<url of a yaml> when served over http (read-only, save = download),
+  and index.html?file=...&selftest=1 to run the self tests (results in #selftest).
+
+  The expression evaluator below MUST stay identical to src/krabilib/strategie/graphLoader.cpp.
+-->
+<style>
+  :root {
+    --bg: #f6f6f4; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #dcdcd8;
+    --accent: #2563eb; --accent-ink: #ffffff; --danger: #c62828; --warn: #b26a00; --ok: #2e7d32;
+    --table: #fbfaf7; --grid: rgba(0,0,0,.07); --grid-major: rgba(0,0,0,.16);
+    --edge: #d32f2f; --label-halo: rgba(255,255,255,.85); --select: #2563eb;
+    --linked: #8e24aa; --activate: #2e7d32; --fin: #ef6c00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17171a; --panel: #212125; --ink: #ececef; --muted: #9a9aa2; --line: #36363c;
+      --accent: #5b8def; --table: #26262b; --grid: rgba(255,255,255,.06);
+      --grid-major: rgba(255,255,255,.14); --edge: #ff6b6b; --label-halo: rgba(20,20,24,.85);
+      --select: #7aa7ff; --linked: #d58cf0; --activate: #6fcf73; --fin: #ffa552;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { display: flex; flex-direction: column; overflow: hidden; }
+  header { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 10px;
+    border-bottom: 1px solid var(--line); background: var(--panel); }
+  header .sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+  header .title { font-weight: 600; margin-right: 6px; }
+  header .file { color: var(--muted); max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+    padding: 3px 9px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.on, .seg button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.danger { color: var(--danger); }
+  .seg { display: inline-flex; }
+  .seg button { border-radius: 0; margin-left: -1px; }
+  .seg button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+  .seg button:last-child { border-radius: 0 6px 6px 0; }
+  select, input, textarea { background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  main { flex: 1; display: flex; min-height: 0; }
+  #canvas-wrap { flex: 1; position: relative; min-width: 0; }
+  svg#svg { width: 100%; height: 100%; display: block; touch-action: none; user-select: none; }
+  #status { position: absolute; left: 8px; bottom: 6px; right: 8px; color: var(--muted);
+    font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; pointer-events: none;
+    display: flex; justify-content: space-between; gap: 12px; }
+  #banner { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); background: var(--panel);
+    border: 1px solid var(--warn); color: var(--warn); border-radius: 8px; padding: 6px 12px; display: none; z-index: 2; }
+  #banner button { margin-left: 8px; }
+  #empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    flex-direction: column; gap: 10px; color: var(--muted); text-align: center; padding: 16px; }
+  #empty code { background: var(--panel); padding: 1px 5px; border-radius: 4px; }
+  aside { width: 400px; max-width: 45vw; border-left: 1px solid var(--line); background: var(--panel);
+    display: flex; flex-direction: column; min-height: 0; }
+  .tabs { display: flex; border-bottom: 1px solid var(--line); }
+  .tabs button { flex: 1; border: 0; border-radius: 0; padding: 7px 4px; background: transparent; border-bottom: 2px solid transparent; }
+  .tabs button.on { color: var(--accent); background: transparent; border-bottom-color: var(--accent); }
+  .badge { display: inline-block; min-width: 16px; padding: 0 4px; border-radius: 8px; font-size: 11px;
+    background: var(--danger); color: #fff; margin-left: 3px; }
+  .badge.warn { background: var(--warn); }
+  .pane { flex: 1; overflow: auto; padding: 10px 12px; display: none; }
+  .pane.on { display: block; }
+  .row { display: grid; grid-template-columns: 92px 1fr; gap: 6px; align-items: center; margin: 5px 0; }
+  .row > label { color: var(--muted); }
+  .row input[type=text], .row select, .row textarea { width: 100%; }
+  .coords { display: grid; grid-template-columns: 14px 1fr 104px; gap: 3px 6px; align-items: center; }
+  .coords > span { color: var(--muted); font-size: 12px; }
+  .coords input { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .val { font: 11px ui-monospace, monospace; color: var(--muted); margin-top: 1px; min-height: 14px; }
+  .coords .val { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .val.err { color: var(--danger); }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 3px; border: 1px solid var(--line); border-radius: 10px; padding: 0 3px 0 7px; cursor: pointer; }
+  .chip button { border: 0; padding: 0 4px; background: transparent; }
+  h3 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  h3:first-child { margin-top: 0; }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .hint { color: var(--muted); font-size: 12px; }
+  .check { padding: 5px 7px; border-left: 3px solid var(--line); margin: 4px 0; cursor: pointer; border-radius: 0 4px 4px 0; }
+  .check:hover { background: var(--bg); }
+  .check.error { border-left-color: var(--danger); }
+  .check.warning { border-left-color: var(--warn); }
+  .check.info { border-left-color: var(--muted); }
+  .check b { font-weight: 600; }
+  .const { display: grid; grid-template-columns: 1fr auto; gap: 4px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .const .vals { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .const .vals.single { grid-template-columns: 1fr; }
+  textarea#yaml-src { width: 100%; height: calc(100% - 40px); min-height: 300px;
+    font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; tab-size: 2; }
+  kbd { border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; font-size: 11px; }
+  dialog { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; max-width: 620px; }
+  dialog td { padding: 2px 8px 2px 0; vertical-align: top; }
+  #selftest { display: none; }
+  /* svg */
+  .lbl { font-size: .023px; paint-order: stroke; stroke: var(--label-halo); stroke-width: .006px; fill: var(--ink); pointer-events: none; }
+  .lbl.small { font-size: .02px; fill: var(--muted); }
+  .handle { cursor: grab; }
+  .edge-hit { stroke: transparent; stroke-width: .03px; cursor: pointer; }
+  .inactive { opacity: .4; }
+</style>
+</head>
+<body>
+<header>
+  <span class="title">Krabi graph</span>
+  <button id="btn-open-dir" title="Open a folder: the workspace src/ (to find the table images) or strategies/">Open folder</button>
+  <button id="btn-reopen" title="Reopen the last folder" hidden>Reopen</button>
+  <button id="btn-open-file" title="Open a single YAML file">Open file</button>
+  <select id="file-list" hidden title="Strategy files found in the folder"></select>
+  <button id="btn-save" title="Save (Ctrl+S)" disabled>Save</button>
+  <span class="file" id="file-name"></span>
+  <span class="sep"></span>
+  <span class="seg" title="Tool">
+    <button id="mode-select" class="on" title="Select / move (V)">Select</button>
+    <button id="mode-edge" title="Add edges: click A then B, Shift+click B for a one-way edge (E)">Edge</button>
+    <button id="mode-add" title="Add a node: click on the table (N)">Add</button>
+  </span>
+  <select id="add-type" title="Type of the node to add"></select>
+  <span class="sep"></span>
+  <span class="seg" title="Color: what the robot will do on this side">
+    <button id="color-blue" class="on">Blue</button>
+    <button id="color-yellow">Yellow</button>
+  </span>
+  <span class="seg" title="Orientation of the view">
+    <button id="view-rules" class="on" title="As the figures of the rules (public at the bottom)">Rules</button>
+    <button id="view-rviz" title="As RViz from the top (x right, y up)">RViz</button>
+  </span>
+  <button id="btn-labels" class="on" title="Show the ids (L)">Labels</button>
+  <button id="btn-snap" class="on" title="Snap to 5 mm and 15° (hold Alt to disable)">Snap</button>
+  <button id="btn-fit" title="Fit the table (F)">Fit</button>
+  <span class="sep"></span>
+  <button id="btn-undo" title="Undo (Ctrl+Z)" disabled>Undo</button>
+  <button id="btn-redo" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
+  <button id="btn-help" title="Help">?</button>
+</header>
+<main>
+  <section id="canvas-wrap">
+    <svg id="svg"></svg>
+    <div id="banner"><span id="banner-text"></span><button id="banner-reload">Reload</button><button id="banner-dismiss">Ignore</button></div>
+    <div id="empty">
+      <div style="font-size:15px;color:var(--ink)">Open a strategy graph</div>
+      <div><b>Open folder</b>: pick the workspace <code>src/</code> (shows the table image) or
+        <code>goal_strategy/strategies/</code>.<br>Saving writes the YAML in place and keeps its comments.</div>
+      <div class="hint">Chrome/Chromium needed to save in place. Elsewhere: <b>Open file</b>, and Save downloads the file.</div>
+    </div>
+    <div id="status"><span id="status-left"></span><span id="status-right"></span></div>
+  </section>
+  <aside>
+    <div class="tabs">
+      <button data-tab="inspector" class="on">Inspector</button>
+      <button data-tab="constants">Constants</button>
+      <button data-tab="checks">Checks <span id="checks-badge"></span></button>
+      <button data-tab="yaml">YAML</button>
+    </div>
+    <div class="pane on" id="pane-inspector"></div>
+    <div class="pane" id="pane-constants"></div>
+    <div class="pane" id="pane-checks"></div>
+    <div class="pane" id="pane-yaml">
+      <div class="btns" style="margin:0 0 6px"><button id="yaml-apply">Apply</button><span class="hint" id="yaml-msg"></span></div>
+      <textarea id="yaml-src" spellcheck="false"></textarea>
+    </div>
+  </aside>
+</main>
+<input type="file" id="file-input" accept=".yaml,.yml" hidden>
+<dialog id="help">
+  <h3>Krabi graph editor</h3>
+  <p>Edits <code>strategies/coupe20XX.yaml</code>: positions, edges, action poses, gating. Scores and
+    behaviour stay in <code>coupe20XX.cpp</code>. The file stays the source of truth: edit it by hand
+    whenever you want (the editor offers to reload it when it changes on disk).</p>
+  <table>
+    <tr><td><b>Drag</b></td><td>a waypoint, an action's goal (robot) or area (game element). <kbd>Shift</kbd>+drag moves goal and area together.
+      The handle at the tip of the arrow rotates the goal. Expressions are kept: dragging <code>-1.0 + reach</code> gives <code>-0.95 + reach</code>.</td></tr>
+    <tr><td><kbd>V</kbd> <kbd>E</kbd> <kbd>N</kbd></td><td>Select, Edge (click A then B; <kbd>Shift</kbd>+click B = one-way A→B), Add node</td></tr>
+    <tr><td><kbd>Del</kbd></td><td>delete the selected node (and its edges and references) or edge</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>undo / redo</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>save</td></tr>
+    <tr><td><kbd>L</kbd> <kbd>F</kbd></td><td>labels, fit</td></tr>
+    <tr><td>Wheel / drag</td><td>zoom / pan (drag on empty space)</td></tr>
+    <tr><td><kbd>Alt</kbd></td><td>while dragging: no snapping</td></tr>
+  </table>
+  <p class="hint">Coordinates in the file are for <b>blue</b>; yellow is mirrored (x → −x) by <code>positionC()</code>, angles are not.
+    The Blue/Yellow switch shows what the robot does on each side, with the per-color constants.
+    Node 0 is the starting point. Dashed: <span style="color:var(--linked)">linked</span>,
+    <span style="color:var(--activate)">activate after</span>, <span style="color:var(--fin)">fin action</span>.</p>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+<pre id="selftest"></pre>
+
+<script type="module">
+import * as YAML from 'https://cdn.jsdelivr.net/npm/yaml@2.5.1/+esm';
+
+// ============================================================================================
+// Constants
+// ============================================================================================
+const STRINGIFY = { lineWidth: 0, flowCollectionPadding: false };
+const BUILTIN = ['DEPART', 'POINT_PASSAGE'];
+const TOP_KEYS = ['year', 'table', 'constants', 'garage', 'nodes', 'edges', 'editor'];
+const NODE_KEYS = ['id', 'type', 'name', 'pos', 'goal', 'area', 'params', 'active', 'boost',
+                   'linked', 'activate_after', 'fin_action'];
+const SNAP_POS = 0.005, SNAP_ANGLE = Math.PI / 12;
+const NS = 'http://www.w3.org/2000/svg';
+
+// ============================================================================================
+// Expressions. MUST match ExpressionParser in src/krabilib/strategie/graphLoader.cpp
+// ============================================================================================
+const isDigit = c => c >= '0' && c <= '9';
+const isAlpha = c => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+const isSpace = c => c === ' ' || c === '\t' || c === '\n' || c === '\r' || c === '\f' || c === '\v';
+
+function evalExpr(src, consts) {
+  const s = String(src);
+  let i = 0;
+  const fail = what => { throw new Error(`in expression "${s}": ${what}`); };
+  const skip = () => { while (i < s.length && isSpace(s[i])) i++; };
+  const accept = c => { skip(); if (i < s.length && s[i] === c) { i++; return true; } return false; };
+  function sum() {
+    let v = product();
+    for (;;) {
+      if (accept('+')) v += product();
+      else if (accept('-')) v -= product();
+      else return v;
+    }
+  }
+  function product() {
+    let v = unary();
+    for (;;) {
+      if (accept('*')) v *= unary();
+      else if (accept('/')) { const d = unary(); if (d === 0) fail('division by zero'); v /= d; }
+      else return v;
+    }
+  }
+  function unary() {
+    if (accept('-')) return -unary();
+    if (accept('+')) return unary();
+    return primary();
+  }
+  function primary() {
+    skip();
+    if (i >= s.length) fail('unexpected end');
+    if (accept('(')) { const v = sum(); if (!accept(')')) fail("missing ')'"); return v; }
+    const c = s[i];
+    if (isDigit(c) || c === '.') return number();
+    if (isAlpha(c) || c === '_') {
+      const start = i;
+      while (i < s.length && (isAlpha(s[i]) || isDigit(s[i]) || s[i] === '_')) i++;
+      const name = s.slice(start, i);
+      if (Object.prototype.hasOwnProperty.call(consts, name)) return consts[name];
+      if (name === 'pi') return Math.PI;
+      fail(`unknown constant '${name}'`);
+    }
+    fail(`unexpected '${c}'`);
+  }
+  function number() {
+    const start = i; let digits = false;
+    while (i < s.length && isDigit(s[i])) { i++; digits = true; }
+    if (i < s.length && s[i] === '.') { i++; while (i < s.length && isDigit(s[i])) { i++; digits = true; } }
+    if (!digits) fail('bad number');
+    if (i < s.length && (s[i] === 'e' || s[i] === 'E')) {
+      const save = i++;
+      if (i < s.length && (s[i] === '+' || s[i] === '-')) i++;
+      if (i < s.length && isDigit(s[i])) { while (i < s.length && isDigit(s[i])) i++; }
+      else i = save;
+    }
+    return parseFloat(s.slice(start, i));
+  }
+  const v = sum();
+  skip();
+  if (i !== s.length) fail(`unexpected '${s[i]}'`);
+  return v;
+}
+
+/** Tokens with positions, used to rewrite expressions (drag, constant renaming) */
+function tokenize(s) {
+  const toks = []; let i = 0;
+  while (i < s.length) {
+    const c = s[i];
+    if (isSpace(c)) { i++; continue; }
+    const start = i;
+    if (isDigit(c) || c === '.') {
+      while (i < s.length && (isDigit(s[i]) || s[i] === '.')) i++;
+      if (i < s.length && (s[i] === 'e' || s[i] === 'E') && /^[eE][+-]?\d/.test(s.slice(i))) {
+        i++; if (s[i] === '+' || s[i] === '-') i++; while (i < s.length && isDigit(s[i])) i++;
+      }
+      toks.push({ t: 'num', v: parseFloat(s.slice(start, i)), s: start, e: i });
+    } else if (isAlpha(c) || c === '_') {
+      while (i < s.length && (isAlpha(s[i]) || isDigit(s[i]) || s[i] === '_')) i++;
+      toks.push({ t: 'id', v: s.slice(start, i), s: start, e: i });
+    } else if ('+-*/()'.includes(c)) {
+      i++; toks.push({ t: 'op', v: c, s: start, e: i });
+    } else {
+      throw new Error(`unexpected '${c}'`);
+    }
+  }
+  return toks;
+}
+
+const round4 = v => Math.round(v * 1e4) / 1e4;
+const fmtAbs = v => String(round4(Math.abs(v)));
+const NUMBER_RE = /^-?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
+/** A value as stored in the YAML: plain numbers as numbers, the rest as strings */
+const toYamlValue = v => (typeof v === 'number' ? round4(v) : NUMBER_RE.test(String(v).trim()) ? round4(parseFloat(v)) : String(v).trim());
+
+/**
+ * Add d to an expression, keeping its symbolic part: shifts the top-level numeric literal
+ * term ("-1.0 + reach" + 0.05 -> "-0.95 + reach"), or appends "+ d" if there is none.
+ */
+function shiftExpr(expr, d) {
+  if (typeof expr === 'number') return round4(expr + d);
+  const s = String(expr);
+  if (Math.abs(d) < 1e-12) return toYamlValue(s);
+  let toks;
+  try { toks = tokenize(s); } catch { return s; }
+  let depth = 0;
+  const depths = toks.map(t => {
+    if (t.v === '(' && t.t === 'op') return depth++;
+    if (t.v === ')' && t.t === 'op') return --depth;
+    return depth;
+  });
+  const isAdd = t => t && t.t === 'op' && (t.v === '+' || t.v === '-');
+  const isOperand = t => t && (t.t === 'num' || t.t === 'id' || (t.t === 'op' && t.v === ')'));
+  for (let k = 0; k < toks.length; k++) {
+    const tok = toks[k];
+    if (tok.t !== 'num' || depths[k] !== 0) continue;
+    const next = toks[k + 1];
+    if (next && !isAdd(next)) continue;
+    const prev = toks[k - 1], pp = toks[k - 2];
+    let sign = 1, start = tok.s, atStart;
+    if (!prev) atStart = true;
+    else if (isAdd(prev) && !pp) { atStart = true; sign = prev.v === '-' ? -1 : 1; start = prev.s; }
+    else if (isAdd(prev) && isOperand(pp)) { atStart = false; sign = prev.v === '-' ? -1 : 1; start = prev.s; }
+    else continue;
+    const nv = round4(sign * tok.v + d);
+    const piece = atStart ? (nv < 0 ? '-' : '') + fmtAbs(nv)
+                          : (nv < 0 ? '-' : '+') + s.slice(prev.e, tok.s) + fmtAbs(nv);
+    return toYamlValue(s.slice(0, start) + piece + s.slice(tok.e));
+  }
+  return s + (d < 0 ? ' - ' : ' + ') + fmtAbs(d);
+}
+
+/** Rename an identifier in an expression (constants renaming) */
+function renameInExpr(expr, from, to) {
+  if (typeof expr !== 'string') return expr;
+  let toks; try { toks = tokenize(expr); } catch { return expr; }
+  let out = expr;
+  for (const t of toks.reverse()) if (t.t === 'id' && t.v === from) out = out.slice(0, t.s) + to + out.slice(t.e);
+  return out;
+}
+
+// ============================================================================================
+// State
+// ============================================================================================
+const S = {
+  doc: null, text: '', savedText: '', name: '',
+  fileHandle: null, dirChain: null, rootHandle: null, fileUrl: null, loadedModified: 0,
+  entries: [], color: 'blue', view: 'rules', labels: true, snap: true, mode: 'select',
+  addType: 'POINT_PASSAGE', sel: null, edgeFirst: null, undo: [], redo: [],
+  vb: null, imageUrl: null, imageMsg: '', drag: null, mouse: null, geo: null, checks: [],
+};
+try {
+  const p = JSON.parse(localStorage.getItem('krabi-graph-editor') || '{}');
+  if (p.view) S.view = p.view; if (p.labels === false) S.labels = false; if (p.snap === false) S.snap = false;
+} catch { /* private mode */ }
+function savePrefs() {
+  try { localStorage.setItem('krabi-graph-editor', JSON.stringify({ view: S.view, labels: S.labels, snap: S.snap })); } catch { /* ignore */ }
+}
+
+const $ = id => document.getElementById(id);
+const svg = $('svg');
+
+// ============================================================================================
+// Model helpers (on the YAML Document, so that comments and layout are kept)
+// ============================================================================================
+const scalarOf = n => (YAML.isScalar(n) ? n.value : n);
+const keyOf = pair => scalarOf(pair.key);
+function nodesSeq() { const n = S.doc?.get('nodes'); return YAML.isSeq(n) ? n : null; }
+function edgesSeq(create) {
+  let e = S.doc.get('edges');
+  if (!YAML.isSeq(e) && create) { e = S.doc.createNode([]); S.doc.set('edges', e); }
+  return YAML.isSeq(e) ? e : null;
+}
+function nodeMaps() { return (nodesSeq()?.items || []).filter(YAML.isMap); }
+const idOf = m => { const v = m.get('id'); return v == null ? '' : String(v); };
+const typeOf = m => String(m.get('type') ?? 'POINT_PASSAGE');
+const isAction = m => !BUILTIN.includes(typeOf(m));
+function findNode(id) { return nodeMaps().find(m => idOf(m) === id) || null; }
+function editorTypes() {
+  const t = S.doc?.getIn(['editor', 'types']);
+  const out = {};
+  if (YAML.isMap(t)) for (const p of t.items) out[String(keyOf(p))] = YAML.isMap(p.value) ? p.value.toJSON() : {};
+  return out;
+}
+function knownTypes() {
+  const set = new Set([...BUILTIN, ...Object.keys(editorTypes())]);
+  for (const m of nodeMaps()) set.add(typeOf(m));
+  return [...set];
+}
+function idList(m, key) {
+  const v = m.get(key);
+  if (YAML.isSeq(v)) return v.items.map(it => String(scalarOf(it)));
+  if (v != null && !YAML.isCollection(v)) return [String(v)];
+  return [];
+}
+function flow(value) { return S.doc.createNode(value, { flow: true }); }
+/** Set a key of a node map, keeping the canonical key order for new keys */
+function setKey(m, key, value) {
+  if (m.has(key)) { m.set(key, value); return; }
+  const order = NODE_KEYS.indexOf(key);
+  const pair = S.doc.createPair(key, value);
+  let at = m.items.length;
+  if (order >= 0) {
+    for (let k = 0; k < m.items.length; k++) {
+      const o = NODE_KEYS.indexOf(String(keyOf(m.items[k])));
+      if (o > order) { at = k; break; }
+    }
+  }
+  m.items.splice(at, 0, pair);
+}
+function setIdList(m, key, ids) { if (ids.length) setKey(m, key, flow(ids)); else m.delete(key); }
+
+/** Rename an id everywhere it is referenced */
+function renameId(from, to) {
+  const m = findNode(from); if (!m) return;
+  m.set('id', to);
+  for (const n of nodeMaps()) {
+    for (const key of ['linked', 'activate_after']) {
+      const ids = idList(n, key);
+      if (ids.includes(from)) setIdList(n, key, ids.map(x => (x === from ? to : x)));
+    }
+    if (String(n.get('fin_action') ?? '') === from) n.set('fin_action', to);
+  }
+  for (const e of edgesSeq()?.items || []) {
+    if (!YAML.isSeq(e)) continue;
+    for (let k = 0; k < Math.min(2, e.items.length); k++) if (String(scalarOf(e.items[k])) === from) e.set(k, to);
+  }
+  if (String(S.doc.get('garage') ?? '') === from) S.doc.set('garage', to);
+}
+
+function deleteNode(id) {
+  const seq = nodesSeq(); if (!seq) return;
+  const idx = seq.items.findIndex(m => YAML.isMap(m) && idOf(m) === id);
+  if (idx < 0) return;
+  const removed = seq.items[idx];
+  // keep a section comment that was attached to the removed node
+  const next = seq.items[idx + 1];
+  if (removed.commentBefore && next && !next.commentBefore) { next.commentBefore = removed.commentBefore; next.spaceBefore = removed.spaceBefore; }
+  seq.items.splice(idx, 1);
+  for (const n of nodeMaps()) {
+    for (const key of ['linked', 'activate_after']) {
+      const ids = idList(n, key);
+      if (ids.includes(id)) setIdList(n, key, ids.filter(x => x !== id));
+    }
+    if (String(n.get('fin_action') ?? '') === id) n.delete('fin_action');
+  }
+  const es = edgesSeq();
+  if (es) es.items = es.items.filter(e => !(YAML.isSeq(e) && [0, 1].some(k => String(scalarOf(e.items[k])) === id)));
+}
+
+function uniqueId(base) {
+  const ids = new Set(nodeMaps().map(idOf));
+  for (let k = 1; ; k++) { const id = `${base}_${k}`; if (!ids.has(id)) return id; }
+}
+
+// ============================================================================================
+// Evaluation of the graph for a color
+// ============================================================================================
+function resolveConstants(color, errors) {
+  const consts = {};
+  const c = S.doc?.get('constants');
+  if (!YAML.isMap(c)) return consts;
+  for (const p of c.items) {
+    const name = String(keyOf(p));
+    let v = p.value;
+    if (YAML.isMap(v)) v = v.get(color, true);
+    try {
+      if (name === 'pi') throw new Error("'pi' is predefined");
+      consts[name] = evalValue(scalarOf(v), consts);
+    } catch (e) { errors?.push({ name, msg: e.message }); }
+  }
+  return consts;
+}
+function evalValue(v, consts) {
+  if (typeof v === 'number') return v;
+  if (typeof v === 'string') return evalExpr(v, consts);
+  throw new Error('expected a number or an expression');
+}
+const fileToMap = (x, y, color = S.color) => (color === 'yellow' ? [-x, y] : [x, y]);
+/** [x, y(, theta)] in the file -> {x, y, th} in the map frame for a color */
+function evalPoint(seq, consts, color, withAngle, errs, what) {
+  if (!YAML.isSeq(seq) || seq.items.length < 2 || seq.items.length > (withAngle ? 3 : 2)) {
+    errs.push(`${what}: expected ${withAngle ? '[x, y, theta]' : '[x, y]'}`); return null;
+  }
+  const out = {};
+  const names = ['x', 'y', 'th'];
+  const vals = [0, 0, 0];
+  for (let k = 0; k < seq.items.length; k++) {
+    try { vals[k] = evalValue(scalarOf(seq.items[k]), consts); }
+    catch (e) { errs.push(`${what} ${names[k]}: ${e.message}`); return null; }
+  }
+  [out.x, out.y] = fileToMap(vals[0], vals[1], color);
+  out.th = vals[2];
+  return out;
+}
+
+/** Geometry of every node for the current color */
+function computeGeometry(color = S.color) {
+  const consts = resolveConstants(color);
+  const geo = new Map();
+  nodeMaps().forEach((m, index) => {
+    const id = idOf(m), errs = [];
+    const g = { id, index, m, type: typeOf(m), action: isAction(m), errs };
+    if (g.action) {
+      g.goal = evalPoint(m.get('goal'), consts, color, true, errs, 'goal');
+      g.area = m.has('area') ? evalPoint(m.get('area'), consts, color, true, errs, 'area') : g.goal;
+      g.pos = g.goal;
+    } else {
+      g.pos = evalPoint(m.get('pos'), consts, color, false, errs, 'pos');
+    }
+    if (!geo.has(id)) geo.set(id, g);
+  });
+  return { consts, geo };
+}
+
+// ============================================================================================
+// Checks (errors = what makes the C++ loader throw)
+// ============================================================================================
+function runChecks() {
+  const out = [];
+  const add = (level, msg, id) => out.push({ level, msg, id });
+  if (!S.doc) return out;
+  for (const e of S.doc.errors) add('error', `YAML: ${e.message}`);
+  if (S.doc.errors.length) return out;
+  const root = S.doc.contents;
+  if (!YAML.isMap(root)) { add('error', 'the file must be a map'); return out; }
+  for (const p of root.items) if (!TOP_KEYS.includes(String(keyOf(p)))) add('error', `unknown top-level key '${keyOf(p)}'`);
+  for (const color of ['blue', 'yellow']) {
+    const errs = []; resolveConstants(color, errs);
+    for (const e of errs) add('error', `constant ${e.name} (${color}): ${e.msg}`);
+  }
+  const c = S.doc.get('constants');
+  if (YAML.isMap(c)) for (const p of c.items) if (YAML.isMap(p.value) && !(p.value.has('yellow') && p.value.has('blue')))
+    add('error', `constant ${keyOf(p)} needs both 'yellow' and 'blue'`);
+
+  const maps = nodeMaps();
+  if (!maps.length) { add('error', "'nodes' must be a non-empty list"); return out; }
+  const ids = new Map();
+  for (const m of maps) { const id = idOf(m); if (!id) add('error', 'a node has no id'); else if (ids.has(id)) add('error', `duplicate id '${id}'`, id); else ids.set(id, m); }
+  const hints = editorTypes();
+  for (const color of ['blue', 'yellow']) {
+    const { geo } = computeGeometry(color);
+    for (const g of geo.values()) for (const e of g.errs) add('error', `${g.id} (${color}): ${e}`, g.id);
+  }
+  for (const m of maps) {
+    const id = idOf(m), type = typeOf(m);
+    for (const p of m.items) if (!NODE_KEYS.includes(String(keyOf(p)))) add('error', `${id}: unknown key '${keyOf(p)}'`, id);
+    if (BUILTIN.includes(type)) {
+      if (m.has('goal') || m.has('area') || m.has('params')) add('error', `${id}: ${type} has a 'pos', not 'goal'/'area'/'params'`, id);
+      if (!m.has('pos')) add('error', `${id}: missing 'pos'`, id);
+    } else {
+      if (m.has('pos')) add('error', `${id}: an action has a 'goal' (and an optional 'area'), not a 'pos'`, id);
+      if (!m.has('goal')) add('error', `${id}: missing 'goal'`, id);
+      if (!hints[type]) add('info', `${id}: type ${type} has no drawing hint in editor.types (it must be registered in the C++)`, id);
+    }
+    for (const key of ['linked', 'activate_after']) for (const ref of idList(m, key)) if (!ids.has(ref)) add('error', `${id}: ${key}: unknown node id '${ref}'`, id);
+    const fin = m.get('fin_action'); if (fin != null && !ids.has(String(fin))) add('error', `${id}: fin_action: unknown node id '${fin}'`, id);
+    const act = m.get('active'); if (act != null && typeof act !== 'boolean') add('error', `${id}: 'active' must be true or false`, id);
+    if (m.has('boost')) { try { evalValue(scalarOf(m.get('boost', true)), resolveConstants('blue')); } catch (e) { add('error', `${id}: boost: ${e.message}`, id); } }
+  }
+  const garage = S.doc.get('garage');
+  if (garage == null) add('error', "missing 'garage' (id of the node the robot goes back to)");
+  else if (!ids.has(String(garage))) add('error', `garage: unknown node id '${garage}'`);
+  if (typeOf(maps[0]) !== 'DEPART') add('warning', `node 0 (${idOf(maps[0])}) is the starting point: it should be the DEPART`, idOf(maps[0]));
+
+  // edges
+  const adj = new Map([...ids.keys()].map(k => [k, new Set()]));
+  const radj = new Map([...ids.keys()].map(k => [k, new Set()]));
+  const seen = new Map();
+  (edgesSeq()?.items || []).forEach((e, k) => {
+    if (!YAML.isSeq(e) || e.items.length < 2 || e.items.length > 3) { add('error', `edge #${k + 1}: an edge is [a, b] or [a, b, oneway]`); return; }
+    const a = String(scalarOf(e.items[0])), b = String(scalarOf(e.items[1]));
+    const third = e.items[2] ? scalarOf(e.items[2]) : null;
+    if (third != null && third !== 'oneway') add('error', `edge ${a} - ${b}: the third element can only be 'oneway'`, a);
+    if (!ids.has(a) || !ids.has(b)) { add('error', `edge ${a} - ${b}: unknown node id '${!ids.has(a) ? a : b}'`); return; }
+    if (a === b) { add('error', `edge ${a} - ${b}: an edge cannot loop on a single node`, a); return; }
+    const oneway = third === 'oneway';
+    const dirs = oneway ? [[a, b]] : [[a, b], [b, a]];
+    for (const [u, v] of dirs) {
+      const key = `${u}>${v}`;
+      if (seen.has(key)) add('warning', `duplicate edge ${u} → ${v} (the neighbour is added twice)`, u);
+      seen.set(key, true); adj.get(u).add(v); radj.get(v).add(u);
+    }
+  });
+  const bfs = (start, graph) => { const vis = new Set([start]); const q = [start]; while (q.length) { for (const n of graph.get(q.shift()) || []) if (!vis.has(n)) { vis.add(n); q.push(n); } } return vis; };
+  const start = idOf(maps[0]);
+  const reach = bfs(start, adj);
+  const back = garage != null && ids.has(String(garage)) ? bfs(String(garage), radj) : null;
+  for (const id of ids.keys()) {
+    if (!adj.get(id).size && !radj.get(id).size) add('warning', `${id}: not connected to any edge`, id);
+    else if (!reach.has(id)) add('warning', `${id}: not reachable from the start (${start})`, id);
+    else if (back && !back.has(id)) add('warning', `${id}: no path back to the garage (one-way edges?)`, id);
+  }
+  // gating
+  const activated = new Set(maps.flatMap(m => idList(m, 'activate_after')));
+  for (const m of maps) if (m.get('active') === false && !activated.has(idOf(m))) add('warning', `${idOf(m)}: deactivated and never activated (activate_after)`, idOf(m));
+  return out;
+}
+
+// ============================================================================================
+// Loading / saving
+// ============================================================================================
+function setText(text, { keepHistory = false } = {}) {
+  S.doc = YAML.parseDocument(text);
+  S.text = text;
+  if (!keepHistory) { S.undo = []; S.redo = []; S.sel = null; S.edgeFirst = null; }
+}
+async function openText(text, name, extra = {}) {
+  S.savedText = text; S.name = name;
+  Object.assign(S, { fileHandle: null, dirChain: null, fileUrl: null, loadedModified: 0 }, extra);
+  setText(text);
+  $('empty').style.display = 'none';
+  fit();
+  renderAll();
+  refreshImage(); // in the background: the graph does not wait for a big image
+}
+
+async function scanDir(root) {
+  const found = [];
+  const skip = new Set(['build', 'install', 'log', '.git', 'node_modules', '__pycache__', '.vscode']);
+  async function walk(dir, chain, path, depth) {
+    for await (const [name, h] of dir.entries()) {
+      if (h.kind === 'file' && /\.ya?ml$/i.test(name) && (dir.name === 'strategies' || depth === 0 && root.name === 'strategies')) {
+        found.push({ path: [...path, name].join('/'), handle: h, chain: [...chain] });
+      } else if (h.kind === 'directory' && depth < 6 && !skip.has(name) && !name.startsWith('rosbag') && !name.startsWith('.')) {
+        await walk(h, [...chain, h], [...path, name], depth + 1);
+      }
+    }
+  }
+  await walk(root, [root], [], 0);
+  found.sort((a, b) => b.path.localeCompare(a.path));
+  return found;
+}
+
+async function openDir(root) {
+  $('status-right').textContent = 'Scanning the folder…';
+  const entries = await scanDir(root);
+  $('status-right').textContent = '';
+  if (!entries.length) { alert(`No strategies/*.yaml found in "${root.name}".`); return; }
+  S.rootHandle = root; S.entries = entries;
+  const sel = $('file-list'); sel.innerHTML = '';
+  for (const [k, e] of entries.entries()) sel.add(new Option(e.path, k));
+  sel.hidden = false;
+  await openEntry(entries[0]);
+}
+async function openEntry(entry) {
+  if (!confirmDiscard()) return;
+  const file = await entry.handle.getFile();
+  await openText(await file.text(), entry.path, { fileHandle: entry.handle, dirChain: entry.chain, loadedModified: file.lastModified });
+}
+function confirmDiscard() { return !isDirty() || confirm('Discard the unsaved changes?'); }
+const isDirty = () => S.doc && S.text !== S.savedText;
+
+async function resolveRelative(chain, rel) {
+  const dirs = [...chain];
+  const parts = rel.split('/').filter(p => p && p !== '.');
+  for (let k = 0; k < parts.length; k++) {
+    const p = parts[k];
+    if (p === '..') { if (dirs.length <= 1) throw new Error('outside of the opened folder'); dirs.pop(); }
+    else if (k === parts.length - 1) return (await dirs[dirs.length - 1].getFileHandle(p)).getFile();
+    else dirs.push(await dirs[dirs.length - 1].getDirectoryHandle(p));
+  }
+  throw new Error('empty path');
+}
+async function blobToUrl(blob) {
+  try {
+    const bmp = await createImageBitmap(blob, { resizeWidth: 2400, resizeQuality: 'high' });
+    const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+    c.getContext('2d').drawImage(bmp, 0, 0);
+    const small = await new Promise(r => c.toBlob(r, 'image/png'));
+    return URL.createObjectURL(small);
+  } catch { return URL.createObjectURL(blob); }
+}
+let imageRequest = 0;
+function refreshImage() { loadImage().then(renderAll); }
+async function loadImage() {
+  const request = ++imageRequest;
+  const rel = S.doc?.getIn(['table', 'image']);
+  if (rel && rel === S.imageFor && S.imageUrl) return; // already loaded
+  if (S.imageUrl) URL.revokeObjectURL(S.imageUrl);
+  S.imageUrl = null; S.imageMsg = ''; S.imageFor = rel;
+  if (!rel) return;
+  S.imageMsg = 'loading the table image…';
+  try {
+    let blob;
+    if (S.dirChain) blob = await resolveRelative(S.dirChain, String(rel));
+    else if (S.fileUrl) { const r = await fetch(new URL(String(rel), S.fileUrl)); if (!r.ok) throw new Error(r.statusText); blob = await r.blob(); }
+    else throw new Error('open a folder to see it');
+    const url = await blobToUrl(blob);
+    if (request !== imageRequest) { URL.revokeObjectURL(url); return; }
+    S.imageUrl = url; S.imageMsg = '';
+  } catch (e) {
+    if (request !== imageRequest) return;
+    S.imageMsg = `table image "${rel}" not loaded: ${e.message}${S.dirChain ? ' (open a higher folder, e.g. the workspace src/)' : ''}`;
+  }
+}
+
+async function save() {
+  if (!S.doc) return;
+  if (S.doc.errors.length) { alert('The YAML has syntax errors, fix them in the YAML tab first.'); return; }
+  const text = S.text;
+  if (S.fileHandle?.createWritable) {
+    try {
+      const f = await S.fileHandle.getFile();
+      if (S.loadedModified && f.lastModified > S.loadedModified && !confirm('The file changed on disk since it was opened. Overwrite it?')) return;
+      const w = await S.fileHandle.createWritable(); await w.write(text); await w.close();
+      S.loadedModified = (await S.fileHandle.getFile()).lastModified;
+      S.savedText = text; hideBanner(); renderAll();
+      flash(`Saved ${S.name}`);
+      return;
+    } catch (e) { if (e.name === 'AbortError') return; alert(`Cannot save in place (${e.message}), downloading instead.`); }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/yaml' }));
+  a.download = S.name.split('/').pop() || 'graph.yaml'; a.click();
+  S.savedText = text; renderAll();
+}
+
+// Reload when the file changed on disk (edited by hand next to the editor)
+async function checkDisk() {
+  if (!S.fileHandle) return;
+  try {
+    const f = await S.fileHandle.getFile();
+    if (f.lastModified <= S.loadedModified) return;
+    if (!isDirty()) { await reload(); flash('Reloaded: the file changed on disk'); }
+    else showBanner('The file changed on disk, and you have unsaved changes.');
+  } catch { /* permission lost */ }
+}
+async function reload() {
+  const f = await S.fileHandle.getFile();
+  const text = await f.text();
+  S.loadedModified = f.lastModified; S.savedText = text;
+  const sel = S.sel;
+  setText(text); S.sel = sel && (sel.kind !== 'node' || findNode(sel.id)) ? sel : null;
+  hideBanner(); renderAll(); refreshImage();
+}
+function showBanner(msg) { $('banner-text').textContent = msg; $('banner').style.display = 'block'; }
+function hideBanner() { $('banner').style.display = 'none'; }
+let flashTimer;
+function flash(msg) { $('status-right').textContent = msg; clearTimeout(flashTimer); flashTimer = setTimeout(() => { $('status-right').textContent = ''; }, 2500); }
+
+// Remember the last folder (IndexedDB can store directory handles)
+function idb(mode, fn) {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('krabi-graph-editor', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => { const tx = r.result.transaction('kv', mode); const q = fn(tx.objectStore('kv')); tx.oncomplete = () => res(q?.result); tx.onerror = () => rej(tx.error); };
+    r.onerror = () => rej(r.error);
+  });
+}
+
+// ============================================================================================
+// Editing (all modifications go through edit(), for undo/redo)
+// ============================================================================================
+function checkpoint() { S.undo.push(S.text); if (S.undo.length > 200) S.undo.shift(); S.redo = []; }
+function sync() { S.text = S.doc.toString(STRINGIFY); }
+function edit(fn) { checkpoint(); fn(); sync(); renderAll(); }
+function undo() { if (!S.undo.length) return; S.redo.push(S.text); setText(S.undo.pop(), { keepHistory: true }); fixSel(); renderAll(); }
+function redo() { if (!S.redo.length) return; S.undo.push(S.text); setText(S.redo.pop(), { keepHistory: true }); fixSel(); renderAll(); }
+function fixSel() { if (S.sel?.kind === 'node' && !findNode(S.sel.id)) S.sel = null; if (S.sel?.kind === 'edge' && !edgesSeq()?.items[S.sel.index]) S.sel = null; }
+
+function setExpr(m, key, k, value) {
+  const seq = m.get(key);
+  if (YAML.isSeq(seq)) seq.set(k, toYamlValue(value));
+}
+
+function addNodeAt(mapX, mapY) {
+  const [fx, fy] = fileToMap(mapX, mapY); // involution
+  const x = snapV(fx), y = snapV(fy);
+  const type = S.addType;
+  const base = type === 'POINT_PASSAGE' ? 'pp' : type === 'DEPART' ? 'depart' : type.toLowerCase();
+  const id = uniqueId(base);
+  edit(() => {
+    let seq = nodesSeq();
+    if (!seq) { seq = S.doc.createNode([]); S.doc.set('nodes', seq); }
+    const m = S.doc.createNode({ id });
+    if (type !== 'POINT_PASSAGE') m.set('type', type);
+    if (BUILTIN.includes(type)) m.set('pos', flow([x, y])); else m.set('goal', flow([x, y, 0]));
+    seq.items.push(m);
+  });
+  S.sel = { kind: 'node', id }; setMode('select'); renderAll();
+}
+const snapV = v => (S.snap ? Math.round(v / SNAP_POS) * SNAP_POS : round4(v));
+
+function addEdge(a, b, oneway) {
+  if (a === b) return;
+  edit(() => { edgesSeq(true).items.push(flow(oneway ? [a, b, 'oneway'] : [a, b])); });
+  S.sel = { kind: 'edge', index: edgesSeq().items.length - 1 }; renderAll();
+}
+
+function changeType(m, type) {
+  const wasAction = isAction(m);
+  const nowAction = !BUILTIN.includes(type);
+  if (type === 'POINT_PASSAGE') m.delete('type'); else setKey(m, 'type', type);
+  if (wasAction && !nowAction) {
+    const g = m.get('goal');
+    const xy = YAML.isSeq(g) ? g.items.slice(0, 2).map(scalarOf) : [0, 0];
+    m.delete('goal'); m.delete('area'); m.delete('params');
+    setKey(m, 'pos', flow(xy));
+  } else if (!wasAction && nowAction) {
+    const p = m.get('pos');
+    const xy = YAML.isSeq(p) ? p.items.slice(0, 2).map(scalarOf) : [0, 0];
+    m.delete('pos');
+    setKey(m, 'goal', flow([...xy, 0]));
+  }
+}
+
+function deleteSelection() {
+  if (!S.sel) return;
+  if (S.sel.kind === 'node') {
+    const id = S.sel.id;
+    edit(() => deleteNode(id));
+  } else if (S.sel.kind === 'edge') {
+    const index = S.sel.index;
+    edit(() => { edgesSeq().items.splice(index, 1); });
+  }
+  S.sel = null; renderAll();
+}
+
+// ============================================================================================
+// View
+// ============================================================================================
+const tableSize = () => {
+  const w = Number(S.doc?.getIn(['table', 'width'])) || 3, h = Number(S.doc?.getIn(['table', 'height'])) || 2;
+  return [w, h];
+};
+/** map frame -> screen (meters, y down) */
+const toScreen = (x, y) => (S.view === 'rules' ? [-x, y] : [x, -y]);
+const fromScreen = (sx, sy) => (S.view === 'rules' ? [-sx, sy] : [sx, -sy]);
+const screenDeg = th => { const [dx, dy] = toScreen(Math.cos(th), Math.sin(th)); return Math.atan2(dy, dx) * 180 / Math.PI; };
+
+function fit() {
+  const [w, h] = tableSize();
+  const r = svg.getBoundingClientRect();
+  const m = 0.12;
+  let vw = w + 2 * m, vh = h + 2 * m;
+  const ar = (r.width || 1200) / (r.height || 800);
+  if (vw / vh < ar) vw = vh * ar; else vh = vw / ar;
+  S.vb = { x: -vw / 2, y: -vh / 2, w: vw, h: vh };
+  applyViewBox();
+}
+function applyViewBox() { if (S.vb) svg.setAttribute('viewBox', `${S.vb.x} ${S.vb.y} ${S.vb.w} ${S.vb.h}`); }
+function svgPoint(e) {
+  const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
+  const q = p.matrixTransform(svg.getScreenCTM().inverse());
+  return [q.x, q.y];
+}
+
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) if (v != null) e.setAttribute(k, v);
+  parent?.appendChild(e);
+  return e;
+}
+function colorFor(type) {
+  const hint = editorTypes()[type];
+  if (hint?.color) return hint.color;
+  let h = 0; for (const c of type) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return `hsl(${h} 55% 55%)`;
+}
+
+function renderSvg() {
+  svg.innerHTML = '';
+  if (!S.doc) return;
+  applyViewBox();
+  const css = getComputedStyle(document.documentElement);
+  const v = name => css.getPropertyValue(name).trim();
+  const defs = el('defs', {}, svg);
+  for (const [id, col] of [['arrow', v('--edge')], ['arrow-sel', v('--select')], ['arrow-act', v('--activate')], ['arrow-fin', v('--fin')], ['arrow-ink', v('--ink')]]) {
+    const mk = el('marker', { id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 5, markerHeight: 5, orient: 'auto-start-reverse', markerUnits: 'strokeWidth' }, defs);
+    el('path', { d: 'M0,1 L9,5 L0,9 z', fill: col }, mk);
+  }
+  const [W, H] = tableSize();
+  // table, image, grid
+  el('rect', { x: -W / 2, y: -H / 2, width: W, height: H, fill: v('--table'), stroke: v('--muted'), 'stroke-width': 0.004 }, svg);
+  if (S.imageUrl) {
+    el('image', { href: S.imageUrl, x: -W / 2, y: -H / 2, width: W, height: H, preserveAspectRatio: 'none', transform: S.view === 'rviz' ? 'rotate(180)' : null, opacity: 0.85 }, svg);
+  }
+  const grid = el('g', {}, svg);
+  for (let x = -W / 2; x <= W / 2 + 1e-9; x += 0.1) {
+    const major = Math.abs(Math.round(x * 10) % 5) === 0;
+    el('line', { x1: x, y1: -H / 2, x2: x, y2: H / 2, stroke: major ? v('--grid-major') : v('--grid'), 'stroke-width': 0.0025 }, grid);
+  }
+  for (let y = -H / 2; y <= H / 2 + 1e-9; y += 0.1) {
+    const major = Math.abs(Math.round(y * 10) % 5) === 0;
+    el('line', { x1: -W / 2, y1: y, x2: W / 2, y2: y, stroke: major ? v('--grid-major') : v('--grid'), 'stroke-width': 0.0025 }, grid);
+  }
+  // map axes at the origin
+  const ax = el('g', { opacity: 0.8 }, svg);
+  for (const [dx, dy, name] of [[0.15, 0, 'x'], [0, 0.15, 'y']]) {
+    const [sx, sy] = toScreen(dx, dy);
+    el('line', { x1: 0, y1: 0, x2: sx, y2: sy, stroke: v('--ink'), 'stroke-width': 0.004, 'marker-end': 'url(#arrow-ink)' }, ax);
+    const [lx, ly] = toScreen(dx * 1.25, dy * 1.25);
+    el('text', { x: lx, y: ly + 0.008, class: 'lbl small', 'text-anchor': 'middle' }, ax).textContent = name;
+  }
+  const side = el('text', { x: -W / 2, y: -H / 2 - 0.025, class: 'lbl small' }, svg);
+  side.textContent = `${S.color.toUpperCase()} · ${S.view === 'rules' ? 'rules view (x ←, y ↓)' : 'RViz view (x →, y ↑)'}${S.imageMsg ? ' · ' + S.imageMsg : ''}`;
+
+  const { geo } = S.geo = computeGeometry();
+  const P = g => (g?.pos ? toScreen(g.pos.x, g.pos.y) : null);
+  const inactive = new Set(nodeMaps().filter(m => m.get('active') === false).map(idOf));
+  for (const m of nodeMaps()) for (const t of idList(m, 'activate_after')) inactive.add(t);
+  const garage = String(S.doc.get('garage') ?? '');
+  const selNode = S.sel?.kind === 'node' ? S.sel.id : null;
+
+  // areas (under the edges)
+  const gAreas = el('g', {}, svg);
+  for (const g of geo.values()) {
+    if (!g.action || !g.area) continue;
+    const hint = editorTypes()[g.type] || {};
+    const [w, h] = Array.isArray(hint.size) ? hint.size : [0.08, 0.08];
+    const [sx, sy] = toScreen(g.area.x, g.area.y);
+    const attrs = { fill: colorFor(g.type), 'fill-opacity': 0.55, stroke: selNode === g.id ? v('--select') : v('--ink'), 'stroke-width': selNode === g.id ? 0.006 : 0.002,
+      class: 'handle' + (inactive.has(g.id) ? ' inactive' : ''), 'data-node': g.id, 'data-kind': 'area' };
+    if (hint.shape === 'circle') el('circle', { ...attrs, cx: sx, cy: sy, r: w / 2 }, gAreas);
+    else el('rect', { ...attrs, x: -w / 2, y: -h / 2, width: w, height: h, transform: `translate(${sx} ${sy}) rotate(${screenDeg(g.area.th)})` }, gAreas);
+  }
+  // edges
+  const gEdges = el('g', {}, svg);
+  (edgesSeq()?.items || []).forEach((e, index) => {
+    if (!YAML.isSeq(e) || e.items.length < 2) return;
+    const a = geo.get(String(scalarOf(e.items[0]))), b = geo.get(String(scalarOf(e.items[1])));
+    const pa = P(a), pb = P(b);
+    if (!pa || !pb) return;
+    const oneway = scalarOf(e.items[2]) === 'oneway';
+    const sel = S.sel?.kind === 'edge' && S.sel.index === index;
+    const touches = selNode && (a.id === selNode || b.id === selNode);
+    // stop the arrow before the node
+    const len = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) || 1;
+    const shrink = oneway ? 0.025 / len : 0;
+    const end = [pb[0] - (pb[0] - pa[0]) * shrink, pb[1] - (pb[1] - pa[1]) * shrink];
+    el('line', { x1: pa[0], y1: pa[1], x2: end[0], y2: end[1], stroke: sel ? v('--select') : v('--edge'), 'stroke-opacity': sel || touches ? 1 : 0.6,
+      'stroke-width': sel ? 0.008 : touches ? 0.006 : 0.004, 'stroke-dasharray': oneway ? '0.02 0.01' : null,
+      'marker-end': oneway ? (sel ? 'url(#arrow-sel)' : 'url(#arrow)') : null }, gEdges);
+    el('line', { x1: pa[0], y1: pa[1], x2: pb[0], y2: pb[1], class: 'edge-hit', 'data-kind': 'edge', 'data-edge': index }, gEdges);
+  });
+  // gating overlays of the selected node
+  if (selNode && geo.get(selNode)?.pos) {
+    const g = geo.get(selNode), m = g.m;
+    const link = (to, col, marker, dash) => {
+      const t = geo.get(to); if (!t?.pos) return;
+      const [x1, y1] = P(g), [x2, y2] = P(t);
+      el('path', { d: `M${x1},${y1} Q${(x1 + x2) / 2 + (y2 - y1) * 0.15},${(y1 + y2) / 2 - (x2 - x1) * 0.15} ${x2},${y2}`, fill: 'none', stroke: col, 'stroke-width': 0.005, 'stroke-dasharray': dash, 'marker-end': marker }, svg);
+    };
+    for (const t of idList(m, 'linked')) link(t, v('--linked'), null, '0.012 0.008');
+    for (const t of idList(m, 'activate_after')) link(t, v('--activate'), 'url(#arrow-act)', '0.012 0.008');
+    if (m.get('fin_action') != null) link(String(m.get('fin_action')), v('--fin'), 'url(#arrow-fin)', '0.004 0.006');
+    for (const other of nodeMaps()) {
+      if (idList(other, 'linked').includes(selNode) && !idList(m, 'linked').includes(idOf(other))) link(idOf(other), v('--linked'), null, '0.012 0.008');
+    }
+  }
+  // nodes
+  const gNodes = el('g', {}, svg);
+  const gLabels = el('g', {}, svg);
+  for (const g of geo.values()) {
+    if (!g.pos) continue;
+    const [sx, sy] = P(g);
+    const sel = selNode === g.id || S.edgeFirst === g.id;
+    const cls = 'handle' + (inactive.has(g.id) ? ' inactive' : '');
+    const stroke = sel ? v('--select') : v('--ink');
+    if (g.action) {
+      const col = colorFor(g.type);
+      if (g.area && (g.area.x !== g.goal.x || g.area.y !== g.goal.y)) {
+        const [ax2, ay2] = toScreen(g.area.x, g.area.y);
+        el('line', { x1: sx, y1: sy, x2: ax2, y2: ay2, stroke: v('--muted'), 'stroke-width': 0.002, 'stroke-dasharray': '0.006 0.006' }, gNodes);
+      }
+      const deg = screenDeg(g.goal.th), rad = deg * Math.PI / 180;
+      const tip = [sx + Math.cos(rad) * 0.085, sy + Math.sin(rad) * 0.085];
+      el('line', { x1: sx, y1: sy, x2: tip[0], y2: tip[1], stroke, 'stroke-width': 0.005, 'marker-end': sel ? 'url(#arrow-sel)' : 'url(#arrow-ink)', class: inactive.has(g.id) ? 'inactive' : null }, gNodes);
+      el('circle', { cx: sx, cy: sy, r: 0.022, fill: col, stroke, 'stroke-width': sel ? 0.007 : 0.003, class: cls, 'data-node': g.id, 'data-kind': 'goal' }, gNodes);
+      if (sel) el('circle', { cx: tip[0], cy: tip[1], r: 0.012, fill: v('--select'), 'fill-opacity': 0.35, stroke: v('--select'), 'stroke-width': 0.003, class: 'handle', 'data-node': g.id, 'data-kind': 'rot' }, gNodes);
+    } else if (g.type === 'DEPART') {
+      el('rect', { x: sx - 0.025, y: sy - 0.025, width: 0.05, height: 0.05, fill: v('--ok'), 'fill-opacity': 0.8, stroke, 'stroke-width': sel ? 0.007 : 0.003, class: cls, 'data-node': g.id, 'data-kind': 'pos' }, gNodes);
+    } else {
+      el('circle', { cx: sx, cy: sy, r: 0.016, fill: v('--panel'), stroke: sel ? v('--select') : v('--accent'), 'stroke-width': sel ? 0.008 : 0.005, class: cls, 'data-node': g.id, 'data-kind': 'pos' }, gNodes);
+    }
+    const tags = [];
+    if (g.index === 0) tags.push('start');
+    if (g.id === garage) tags.push('garage');
+    const boost = g.m.get('boost'); if (boost != null && boost !== 0) tags.push(`+${boost}`);
+    if (S.labels || sel) {
+      const t = el('text', { x: sx + 0.028, y: sy - 0.02, class: 'lbl' }, gLabels);
+      t.textContent = g.id;
+      if (tags.length) { const ts = el('tspan', { class: 'lbl small', dx: 0.01 }, t); ts.textContent = `[${tags.join(', ')}]`; }
+    } else if (tags.length) {
+      el('text', { x: sx + 0.028, y: sy - 0.02, class: 'lbl small' }, gLabels).textContent = tags.join(', ');
+    }
+  }
+  // edge being created
+  if (S.mode === 'edge' && S.edgeFirst && S.mouse && geo.get(S.edgeFirst)?.pos) {
+    const [x1, y1] = P(geo.get(S.edgeFirst));
+    el('line', { x1, y1, x2: S.mouse[0], y2: S.mouse[1], stroke: v('--select'), 'stroke-width': 0.004, 'stroke-dasharray': '0.01 0.008', 'pointer-events': 'none' }, svg);
+  }
+}
+
+// ============================================================================================
+// Side panels
+// ============================================================================================
+const h = (tag, attrs = {}, ...children) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'class') e.className = v;
+    else if (v === true) e.setAttribute(k, '');
+    else if (v != null && v !== false) e.setAttribute(k, v);
+  }
+  for (const c of children.flat()) if (c != null) e.append(c);
+  return e;
+};
+const fmt = v => (v == null || Number.isNaN(v) ? '?' : round4(v).toFixed(3));
+const deg = r => `${(r * 180 / Math.PI).toFixed(1)}°`;
+
+function exprInput(field, value, onCommit) {
+  return h('input', { type: 'text', value: value == null ? '' : String(value), 'data-field': field, spellcheck: 'false',
+    onchange: e => onCommit(e.target.value) });
+}
+function evalShown(value, consts) {
+  try { return { ok: true, v: evalValue(value, consts) }; } catch (e) { return { ok: false, msg: e.message.replace(/^in expression "[^"]*": /, '') }; }
+}
+
+function renderInspector() {
+  const pane = $('pane-inspector');
+  const focused = document.activeElement?.dataset?.field;
+  pane.innerHTML = '';
+  if (!S.doc) { pane.append(h('p', { class: 'hint' }, 'No file open.')); return; }
+  if (!S.sel) {
+    const maps = nodeMaps();
+    pane.append(
+      h('h3', {}, 'Graph'),
+      h('div', { class: 'row' }, h('label', {}, 'year'), h('span', {}, String(S.doc.get('year') ?? '—'))),
+      h('div', { class: 'row' }, h('label', {}, 'nodes'), h('span', {}, String(maps.length))),
+      h('div', { class: 'row' }, h('label', {}, 'edges'), h('span', {}, String(edgesSeq()?.items.length || 0))),
+      h('div', { class: 'row' }, h('label', {}, 'garage'), h('select', { 'data-field': 'garage', onchange: e => edit(() => S.doc.set('garage', e.target.value)) },
+        maps.map(m => h('option', { value: idOf(m), selected: idOf(m) === String(S.doc.get('garage') ?? '') }, idOf(m))))),
+      h('div', { class: 'row' }, h('label', {}, 'table image'), exprInput('image', S.doc.getIn(['table', 'image']) ?? '', async val => {
+        edit(() => { if (val.trim()) S.doc.setIn(['table', 'image'], val.trim()); else S.doc.deleteIn(['table', 'image']); });
+        refreshImage();
+      })),
+      h('p', { class: 'hint' }, 'Click a node or an edge to edit it. ', h('b', {}, 'Add'), ' places a node of the chosen type; ', h('b', {}, 'Edge'), ' links two nodes.'),
+      S.imageMsg ? h('p', { class: 'hint', style: 'color:var(--warn)' }, S.imageMsg) : null,
+    );
+    return;
+  }
+  if (S.sel.kind === 'edge') { renderEdgeInspector(pane); return; }
+  const m = findNode(S.sel.id);
+  if (!m) { S.sel = null; renderInspector(); return; }
+  const id = idOf(m), type = typeOf(m);
+  const consts = S.geo?.consts || resolveConstants(S.color);
+  const ids = nodeMaps().map(idOf);
+  const index = nodeMaps().indexOf(m);
+
+  const idInput = h('input', { type: 'text', value: id, 'data-field': 'id', spellcheck: 'false', onchange: e => {
+    const to = e.target.value.trim();
+    if (!to || to === id) { e.target.value = id; return; }
+    if (findNode(to)) { alert(`The id '${to}' already exists.`); e.target.value = id; return; }
+    edit(() => renameId(id, to)); S.sel = { kind: 'node', id: to }; renderAll();
+  } });
+  const types = knownTypes();
+  const typeSel = h('select', { 'data-field': 'type', onchange: e => {
+    let t = e.target.value;
+    if (t === '__other') { t = (prompt('Type name (as registered in the C++ ActionRegistry):') || '').trim().toUpperCase(); if (!t) { renderInspector(); return; } }
+    edit(() => changeType(m, t));
+  } }, types.map(t => h('option', { value: t, selected: t === type }, t)), h('option', { value: '__other' }, 'Other…'));
+
+  pane.append(
+    h('h3', {}, `Node #${index}${index === 0 ? ' — starting point' : ''}`),
+    h('div', { class: 'row' }, h('label', {}, 'id'), idInput),
+    h('div', { class: 'row' }, h('label', {}, 'type'), typeSel),
+    h('div', { class: 'row' }, h('label', {}, 'name'), h('input', { type: 'text', value: m.get('name') ?? '', placeholder: id, 'data-field': 'name',
+      onchange: e => edit(() => { const v = e.target.value.trim(); if (v) setKey(m, 'name', v); else m.delete('name'); }) })),
+  );
+
+  const poseBlock = (key, withAngle, label, optional) => {
+    const seq = m.get(key);
+    const has = YAML.isSeq(seq);
+    if (!has && optional) {
+      return h('div', { class: 'row' }, h('label', {}, label), h('button', { onclick: () => edit(() => {
+        const g = m.get('goal'); setKey(m, key, flow(YAML.isSeq(g) ? g.items.map(scalarOf) : [0, 0, 0]));
+      }) }, 'Set an area (else = goal)'));
+    }
+    const items = has ? seq.items.map(scalarOf) : [];
+    const names = withAngle ? ['x', 'y', 'θ'] : ['x', 'y'];
+    const cells = names.map((n, k) => {
+      const r = evalShown(items[k] ?? '', consts);
+      const shown = !r.ok ? r.msg : n === 'θ' ? `= ${deg(r.v)}` : `= ${fmt(n === 'x' && S.color === 'yellow' ? -r.v : r.v)} m`;
+      return [h('span', {}, n), exprInput(`${key}.${k}`, items[k], val => edit(() => {
+        if (!YAML.isSeq(m.get(key))) setKey(m, key, flow(withAngle ? [0, 0, 0] : [0, 0]));
+        setExpr(m, key, k, val);
+      })), h('div', { class: 'val' + (r.ok ? '' : ' err'), title: r.ok ? (n === 'x' ? 'in the map frame, for the current color' : '') : r.msg }, shown)];
+    });
+    return h('div', { class: 'row' }, h('label', { title: 'expressions: numbers, constants, pi, + - * / ( )' }, label),
+      h('div', {}, h('div', { class: 'coords' }, cells.flat()),
+        optional ? h('button', { style: 'margin-top:3px', onclick: () => edit(() => m.delete(key)) }, 'Remove the area (= goal)') : null));
+  };
+  if (isAction(m)) {
+    pane.append(h('h3', {}, 'Poses (file = blue coordinates)'), poseBlock('goal', true, 'goal (robot)'), poseBlock('area', true, 'area (element)', true));
+    const params = m.get('params');
+    const ta = h('textarea', { rows: 2, 'data-field': 'params', spellcheck: 'false', placeholder: '{key: value}', onchange: e => {
+      const txt = e.target.value.trim();
+      if (!txt) { edit(() => m.delete('params')); return; }
+      const d = YAML.parseDocument(txt);
+      if (d.errors.length || !YAML.isMap(d.contents)) { msg.textContent = d.errors[0]?.message || 'params must be a map, e.g. {porte: true}'; return; }
+      edit(() => setKey(m, 'params', flow(d.toJS())));
+    } });
+    ta.value = YAML.isMap(params) ? YAML.stringify(params.toJSON(), { ...STRINGIFY, collectionStyle: 'flow' }).trim() : '';
+    const msg = h('div', { class: 'val err' });
+    pane.append(h('div', { class: 'row' }, h('label', { title: 'free map given to the C++ factory of the type' }, 'params'), h('div', {}, ta, msg)));
+  } else {
+    pane.append(h('h3', {}, 'Position (file = blue coordinates)'), poseBlock('pos', false, 'pos'));
+  }
+
+  // gating & tuning
+  const chips = (key, title) => {
+    const list = idList(m, key);
+    const add = h('select', { 'data-field': key, onchange: e => { if (e.target.value) edit(() => setIdList(m, key, [...list, e.target.value])); } },
+      h('option', { value: '' }, '+ add…'), ids.filter(x => x !== id && !list.includes(x)).map(x => h('option', { value: x }, x)));
+    return h('div', { class: 'row' }, h('label', { title }, key.replace('_', ' ')), h('div', { class: 'chips' },
+      list.map(x => h('span', { class: 'chip', title: 'click to select', onclick: () => { S.sel = { kind: 'node', id: x }; renderAll(); } }, x,
+        h('button', { title: 'remove', onclick: ev => { ev.stopPropagation(); edit(() => setIdList(m, key, list.filter(y => y !== x))); } }, '×'))), add));
+  };
+  const boost = m.get('boost');
+  const br = boost == null ? null : evalShown(boost, consts);
+  pane.append(
+    h('h3', {}, 'Gating & tuning'),
+    h('div', { class: 'row' }, h('label', { title: 'false = desactive(): skipped until activated by an activate_after' }, 'active'),
+      h('label', {}, h('input', { type: 'checkbox', checked: m.get('active') !== false, 'data-field': 'active', onchange: e => edit(() => { if (e.target.checked) m.delete('active'); else setKey(m, 'active', false); }) }), ' active at start')),
+    h('div', { class: 'row' }, h('label', { title: 'setBoostManuelDeScore: added to the score of the etape' }, 'boost'),
+      h('div', {}, exprInput('boost', boost ?? '', val => edit(() => { if (String(val).trim() === '' || String(val).trim() === '0') m.delete('boost'); else setKey(m, 'boost', toYamlValue(val)); })),
+        br ? h('div', { class: 'val' + (br.ok ? '' : ' err') }, br.ok ? fmt(br.v) : br.msg) : null)),
+    chips('linked', 'addEtapeLieeParFinirEtape: considered done when this one is done'),
+    chips('activate_after', 'addEtapeActiveApres: deactivated at start, activated when this one is done'),
+    h('div', { class: 'row' }, h('label', { title: 'setNumeroEtapeFinAction: where the robot is at the end of the action' }, 'fin action'),
+      h('select', { 'data-field': 'fin_action', onchange: e => edit(() => { if (e.target.value) setKey(m, 'fin_action', e.target.value); else m.delete('fin_action'); }) },
+        h('option', { value: '' }, '— (this node)'), ids.filter(x => x !== id).map(x => h('option', { value: x, selected: String(m.get('fin_action') ?? '') === x }, x)))),
+    h('div', { class: 'btns' },
+      h('button', { disabled: index === 0, title: 'node order = Etape numbers; node 0 is the start', onclick: () => edit(() => moveNode(index, -1)) }, '↑ Move up'),
+      h('button', { disabled: index === nodeMaps().length - 1, onclick: () => edit(() => moveNode(index, 1)) }, '↓ Move down'),
+      h('button', { disabled: String(S.doc.get('garage') ?? '') === id, onclick: () => edit(() => S.doc.set('garage', id)) }, 'Set as garage'),
+      h('button', { class: 'danger', onclick: deleteSelection }, 'Delete')),
+  );
+  const nodeChecks = S.checks.filter(c => c.id === id);
+  if (nodeChecks.length) pane.append(h('h3', {}, 'Checks'), nodeChecks.map(c => h('div', { class: `check ${c.level}` }, c.msg)));
+  if (focused) pane.querySelector(`[data-field="${CSS.escape(focused)}"]`)?.focus();
+}
+function moveNode(index, dir) {
+  const seq = nodesSeq(); const items = seq.items;
+  const j = items.indexOf(nodeMaps()[index]), k = items.indexOf(nodeMaps()[index + dir]);
+  [items[j], items[k]] = [items[k], items[j]];
+}
+
+function renderEdgeInspector(pane) {
+  const e = edgesSeq()?.items[S.sel.index];
+  if (!YAML.isSeq(e)) { S.sel = null; renderInspector(); return; }
+  const a = String(scalarOf(e.items[0])), b = String(scalarOf(e.items[1]));
+  const oneway = scalarOf(e.items[2]) === 'oneway';
+  const index = S.sel.index;
+  pane.append(
+    h('h3', {}, `Edge #${index + 1}`),
+    h('div', { class: 'row' }, h('label', {}, 'from'), h('a', { href: '#', onclick: ev => { ev.preventDefault(); S.sel = { kind: 'node', id: a }; renderAll(); } }, a)),
+    h('div', { class: 'row' }, h('label', {}, 'to'), h('a', { href: '#', onclick: ev => { ev.preventDefault(); S.sel = { kind: 'node', id: b }; renderAll(); } }, b)),
+    h('div', { class: 'row' }, h('label', { title: 'addVoisin(b, false): the robot can only go from → to' }, 'one-way'),
+      h('label', {}, h('input', { type: 'checkbox', checked: oneway, onchange: ev => edit(() => {
+        if (ev.target.checked) e.items[2] ? e.set(2, 'oneway') : e.items.push(S.doc.createNode('oneway')); else e.items.splice(2);
+      }) }), ' only from → to')),
+    h('div', { class: 'btns' },
+      h('button', { onclick: () => edit(() => { const x = e.items[0]; e.items[0] = e.items[1]; e.items[1] = x; }) }, '⇄ Reverse'),
+      h('button', { class: 'danger', onclick: deleteSelection }, 'Delete')),
+    h('p', { class: 'hint' }, 'The order of the edges is the order of the neighbours in the C++ (ties in Dijkstra).'),
+  );
+}
+
+function renderConstants() {
+  const pane = $('pane-constants');
+  const focused = document.activeElement?.dataset?.field;
+  pane.innerHTML = '';
+  if (!S.doc) return;
+  let c = S.doc.get('constants');
+  const consts = { blue: resolveConstants('blue'), yellow: resolveConstants('yellow') };
+  pane.append(h('p', { class: 'hint' }, 'Usable in every coordinate, angle and boost. A constant can use the previous ones. "per color" replaces the ', h('code', {}, 'if (isYellow)'), ' of the old C++.'));
+  for (const p of YAML.isMap(c) ? c.items : []) {
+    const name = String(keyOf(p));
+    const perColor = YAML.isMap(p.value);
+    const valCell = (color) => {
+      const node = perColor ? p.value.get(color, true) : p.value;
+      const raw = scalarOf(node);
+      const r = evalShown(raw ?? '', consts[color || 'blue']);
+      return h('div', {}, exprInput(`c.${name}.${color || ''}`, raw, val => edit(() => {
+        if (perColor) p.value.set(color, toYamlValue(val)); else p.value = S.doc.createNode(toYamlValue(val));
+      })), h('div', { class: 'val' + (r.ok ? '' : ' err') }, (perColor ? `${color}: ` : '') + (r.ok ? fmt(r.v) : r.msg)));
+    };
+    pane.append(h('div', { class: 'const' },
+      h('input', { type: 'text', value: name, 'data-field': `c.${name}`, spellcheck: 'false', onchange: e => {
+        const to = e.target.value.trim();
+        if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(to) || to === 'pi') { alert('A constant name is letters, digits and _ (not "pi").'); e.target.value = name; return; }
+        if (to !== name) edit(() => renameConstant(name, to));
+      } }),
+      h('span', {},
+        h('label', { class: 'hint', title: 'a different value for each color' }, h('input', { type: 'checkbox', checked: perColor, onchange: e => edit(() => {
+          if (e.target.checked) { const v = scalarOf(p.value); p.value = flow({ yellow: v, blue: v }); }
+          else p.value = S.doc.createNode(scalarOf(p.value.get('blue', true)));
+        }) }), ' per color '),
+        h('button', { title: 'delete', onclick: () => edit(() => c.delete(name)) }, '×')),
+      h('div', { class: 'vals' + (perColor ? '' : ' single') }, perColor ? [valCell('yellow'), valCell('blue')] : [valCell(null)]),
+    ));
+  }
+  pane.append(h('div', { class: 'btns' }, h('button', { onclick: () => {
+    const name = (prompt('Name of the new constant:') || '').trim();
+    if (!name) return;
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || name === 'pi') { alert('A constant name is letters, digits and _ (not "pi").'); return; }
+    edit(() => { c = S.doc.get('constants'); if (!YAML.isMap(c)) { c = S.doc.createNode({}); S.doc.set('constants', c); } c.set(name, 0); });
+  } }, '+ Add a constant')));
+  if (focused) pane.querySelector(`[data-field="${CSS.escape(focused)}"]`)?.focus();
+}
+function renameConstant(from, to) {
+  const c = S.doc.get('constants');
+  const pair = c.items.find(p => keyOf(p) === from);
+  pair.key = S.doc.createNode(to);
+  const fixSeq = seq => { if (YAML.isSeq(seq)) seq.items.forEach((it, k) => { if (YAML.isScalar(it)) seq.set(k, renameInExpr(it.value, from, to)); }); };
+  for (const p of c.items) {
+    if (YAML.isMap(p.value)) for (const q of p.value.items) { if (YAML.isScalar(q.value)) q.value.value = renameInExpr(q.value.value, from, to); }
+    else if (YAML.isScalar(p.value)) p.value.value = renameInExpr(p.value.value, from, to);
+  }
+  for (const m of nodeMaps()) {
+    for (const key of ['pos', 'goal', 'area']) fixSeq(m.get(key));
+    const b = m.get('boost', true); if (YAML.isScalar(b)) b.value = renameInExpr(b.value, from, to);
+  }
+}
+
+function renderChecks() {
+  const pane = $('pane-checks');
+  pane.innerHTML = '';
+  const errors = S.checks.filter(c => c.level === 'error').length;
+  const warnings = S.checks.filter(c => c.level === 'warning').length;
+  $('checks-badge').innerHTML = errors ? `<span class="badge">${errors}</span>` : warnings ? `<span class="badge warn">${warnings}</span>` : '';
+  if (!S.doc) return;
+  pane.append(h('p', { class: 'hint' }, errors ? 'Errors: the robot will refuse to load this file.' : 'The robot can load this file.',
+    ' Checked for both colors.'));
+  if (!S.checks.length) pane.append(h('p', {}, '✓ Nothing to report.'));
+  const order = { error: 0, warning: 1, info: 2 };
+  for (const c of [...S.checks].sort((a, b) => order[a.level] - order[b.level])) {
+    pane.append(h('div', { class: `check ${c.level}`, onclick: () => { if (c.id && findNode(c.id)) { S.sel = { kind: 'node', id: c.id }; renderAll(); } } },
+      h('b', {}, c.level), ' ', c.msg));
+  }
+}
+
+function renderYaml() {
+  const ta = $('yaml-src');
+  if (document.activeElement !== ta) ta.value = S.text;
+}
+
+function renderChrome() {
+  $('file-name').textContent = S.name ? (isDirty() ? '● ' : '') + S.name : '';
+  document.title = (isDirty() ? '● ' : '') + (S.name ? S.name.split('/').pop() + ' — ' : '') + 'Krabi graph editor';
+  $('btn-save').disabled = !S.doc;
+  $('btn-undo').disabled = !S.undo.length; $('btn-redo').disabled = !S.redo.length;
+  for (const m of ['select', 'edge', 'add']) $(`mode-${m}`).classList.toggle('on', S.mode === m);
+  $('color-blue').classList.toggle('on', S.color === 'blue'); $('color-yellow').classList.toggle('on', S.color === 'yellow');
+  $('view-rules').classList.toggle('on', S.view === 'rules'); $('view-rviz').classList.toggle('on', S.view === 'rviz');
+  $('btn-labels').classList.toggle('on', S.labels); $('btn-snap').classList.toggle('on', S.snap);
+  const sel = $('add-type'); const cur = S.addType; sel.innerHTML = '';
+  for (const t of S.doc ? knownTypes() : BUILTIN) sel.add(new Option(t, t, false, t === cur));
+  const hints = { select: 'Drag to move · Shift+drag: goal and area together · Del: delete', edge: S.edgeFirst ? `From ${S.edgeFirst}: click the target (Shift = one-way) · Esc to cancel` : 'Click the first node', add: `Click on the table to add a ${S.addType}` };
+  $('status-left').textContent = (S.mouse ? mouseText() + '   ' : '') + (S.doc ? hints[S.mode] : '');
+}
+function mouseText() {
+  const [x, y] = fromScreen(...S.mouse);
+  const [fx, fy] = fileToMap(x, y);
+  return `map (${x.toFixed(3)}, ${y.toFixed(3)})  file (${fx.toFixed(3)}, ${fy.toFixed(3)})`;
+}
+
+// The side panels are rebuilt after the current event: when a field commits on blur, the focus
+// has moved to the clicked field by then, and it is restored on its rebuilt copy.
+let panelsTimer;
+function renderPanels() { clearTimeout(panelsTimer); panelsTimer = setTimeout(() => { renderInspector(); renderConstants(); }, 0); }
+function renderAll() {
+  S.checks = runChecks();
+  renderSvg(); renderPanels(); renderChecks(); renderYaml(); renderChrome();
+}
+
+// ============================================================================================
+// Interaction
+// ============================================================================================
+function setMode(m) { S.mode = m; S.edgeFirst = null; renderChrome(); renderSvg(); }
+
+svg.addEventListener('pointerdown', e => {
+  if (!S.doc || (e.button !== 0 && e.button !== 1)) return;
+  const t = e.target.closest('[data-kind]');
+  const p = svgPoint(e);
+  try { svg.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
+  if (e.button === 1 || !t) { S.drag = { kind: 'pan', start: p, startClient: [e.clientX, e.clientY], vb: { ...S.vb }, moved: false }; return; }
+  const kind = t.dataset.kind;
+  if (kind === 'edge') { S.drag = { kind: 'click-edge', index: Number(t.dataset.edge), startClient: [e.clientX, e.clientY] }; return; }
+  const id = t.dataset.node;
+  if (S.mode === 'edge') {
+    if (!S.edgeFirst) { S.edgeFirst = id; renderAll(); }
+    else { const a = S.edgeFirst; S.edgeFirst = null; addEdge(a, id, e.shiftKey); }
+    return;
+  }
+  if (S.mode === 'add') { setMode('select'); }
+  const m = findNode(id);
+  S.sel = { kind: 'node', id };
+  const keys = kind === 'pos' ? ['pos'] : kind === 'rot' ? ['goal'] : e.shiftKey ? ['goal', 'area'] : [kind];
+  // without 'area' the area is the goal: dragging the area alone creates it (on the first move)
+  const needArea = keys.includes('area') && !m.has('area') && !keys.includes('goal');
+  const orig = {};
+  for (const k of keys) {
+    const s = m.get(needArea && k === 'area' ? 'goal' : k);
+    if (YAML.isSeq(s)) orig[k] = s.items.map(scalarOf);
+  }
+  const consts = resolveConstants(S.color);
+  const origVal = {};
+  for (const k of Object.keys(orig)) origVal[k] = orig[k].map(v => { try { return evalValue(v, consts); } catch { return NaN; } });
+  S.drag = { kind: kind === 'rot' ? 'rot' : 'move', id, keys: Object.keys(orig), orig, origVal, start: p, startText: S.text, moved: false, needArea };
+  renderAll();
+});
+
+svg.addEventListener('pointermove', e => {
+  if (!S.doc) return;
+  const p = svgPoint(e);
+  S.mouse = p;
+  const d = S.drag;
+  if (!d) { if (S.mode === 'edge' && S.edgeFirst) renderSvg(); renderChrome(); return; }
+  if (d.kind === 'pan') {
+    const dx = e.clientX - d.startClient[0], dy = e.clientY - d.startClient[1];
+    if (Math.hypot(dx, dy) > 3) d.moved = true;
+    const scale = S.vb.w / svg.getBoundingClientRect().width;
+    S.vb = { ...d.vb, x: d.vb.x - dx * scale, y: d.vb.y - dy * scale };
+    applyViewBox(); renderChrome(); return;
+  }
+  if (d.kind === 'click-edge') return;
+  const m = findNode(d.id); if (!m) return;
+  const snap = S.snap && !e.altKey;
+  if (d.kind === 'move') {
+    const [dmx, dmy] = fromScreen(p[0] - d.start[0], p[1] - d.start[1]);
+    if (!d.moved && Math.hypot(dmx, dmy) < 0.002) return;
+    const dfx = S.color === 'yellow' ? -dmx : dmx, dfy = dmy;
+    if (d.needArea && !m.has('area')) setKey(m, 'area', flow(d.orig.area));
+    for (const k of d.keys) {
+      for (const [c, delta] of [[0, dfx], [1, dfy]]) {
+        let dd = delta;
+        const v0 = d.origVal[k][c];
+        if (snap && Number.isFinite(v0)) dd = Math.round((v0 + delta) / SNAP_POS) * SNAP_POS - v0;
+        setExpr(m, k, c, shiftExpr(d.orig[k][c], dd));
+      }
+    }
+  } else if (d.kind === 'rot') {
+    const g = S.geo?.geo.get(d.id); if (!g?.goal) return;
+    const [mx, my] = fromScreen(...p);
+    let th = Math.atan2(my - g.goal.y, mx - g.goal.x);
+    if (snap) th = Math.round(th / SNAP_ANGLE) * SNAP_ANGLE;
+    const v0 = d.origVal.goal[2] ?? 0;
+    let dd = th - v0; dd = Math.atan2(Math.sin(dd), Math.cos(dd));
+    if (!d.moved && Math.abs(dd) < 1e-6) return;
+    const seq = m.get('goal');
+    if (seq.items.length < 3) seq.items.push(S.doc.createNode(0));
+    setExpr(m, 'goal', 2, shiftExpr(d.orig.goal[2] ?? 0, dd));
+  }
+  if (!d.moved) { d.moved = true; S.undo.push(d.startText); S.redo = []; }
+  sync(); renderAll();
+});
+
+svg.addEventListener('pointerup', e => {
+  const d = S.drag; S.drag = null;
+  if (!d || !S.doc) return;
+  const dist = d.startClient ? Math.hypot(e.clientX - d.startClient[0], e.clientY - d.startClient[1]) : 0;
+  if (d.kind === 'pan' && !d.moved) {
+    if (S.mode === 'add') { const [x, y] = fromScreen(...svgPoint(e)); addNodeAt(x, y); return; }
+    if (S.mode === 'edge') S.edgeFirst = null;
+    S.sel = null; renderAll();
+  } else if (d.kind === 'click-edge' && dist < 4) {
+    S.sel = { kind: 'edge', index: d.index }; renderAll();
+  }
+});
+
+svg.addEventListener('wheel', e => {
+  if (!S.vb) return;
+  e.preventDefault();
+  const [px, py] = svgPoint(e);
+  const k = Math.exp(e.deltaY * 0.0015);
+  const w = Math.min(Math.max(S.vb.w * k, 0.2), 20), r = w / S.vb.w;
+  S.vb = { x: px - (px - S.vb.x) * r, y: py - (py - S.vb.y) * r, w, h: S.vb.h * r };
+  applyViewBox();
+}, { passive: false });
+svg.addEventListener('pointerleave', () => { S.mouse = null; renderChrome(); });
+
+document.addEventListener('keydown', e => {
+  const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
+  if (typing) return;
+  if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+  if (mod) return;
+  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelection(); }
+  else if (e.key === 'Escape') { S.edgeFirst = null; if (S.mode !== 'select') setMode('select'); else { S.sel = null; renderAll(); } }
+  else if (e.key === 'v') setMode('select');
+  else if (e.key === 'e') setMode('edge');
+  else if (e.key === 'n') setMode('add');
+  else if (e.key === 'l') { S.labels = !S.labels; savePrefs(); renderAll(); }
+  else if (e.key === 'f') fit();
+});
+
+// toolbar
+$('btn-open-dir').onclick = async () => {
+  if (!window.showDirectoryPicker) { alert('Opening a folder needs Chrome/Chromium. Use "Open file" instead.'); return; }
+  if (!confirmDiscard()) return;
+  try {
+    const root = await showDirectoryPicker({ id: 'krabi-strategies', mode: 'readwrite' });
+    try { await idb('readwrite', s => s.put(root, 'root')); } catch { /* ignore */ }
+    await openDir(root);
+  } catch (e) { if (e.name !== 'AbortError') alert(e.message); }
+};
+$('btn-reopen').onclick = async () => {
+  try {
+    const root = await idb('readonly', s => s.get('root'));
+    if (!root) return;
+    if ((await root.requestPermission({ mode: 'readwrite' })) !== 'granted') return;
+    await openDir(root);
+  } catch (e) { alert(e.message); }
+};
+(async () => { try { const root = window.showDirectoryPicker && await idb('readonly', s => s.get('root')); if (root) { $('btn-reopen').hidden = false; $('btn-reopen').title = `Reopen ${root.name}`; } } catch { /* ignore */ } })();
+$('btn-open-file').onclick = async () => {
+  if (!confirmDiscard()) return;
+  if (window.showOpenFilePicker) {
+    try {
+      const [fh] = await showOpenFilePicker({ id: 'krabi-strategies', types: [{ description: 'YAML', accept: { 'text/yaml': ['.yaml', '.yml'] } }] });
+      const f = await fh.getFile();
+      await openText(await f.text(), f.name, { fileHandle: fh, loadedModified: f.lastModified });
+    } catch (e) { if (e.name !== 'AbortError') alert(e.message); }
+  } else $('file-input').click();
+};
+$('file-input').onchange = async e => { const f = e.target.files[0]; if (f) await openText(await f.text(), f.name); e.target.value = ''; };
+$('file-list').onchange = e => openEntry(S.entries[Number(e.target.value)]);
+$('btn-save').onclick = save;
+$('mode-select').onclick = () => setMode('select');
+$('mode-edge').onclick = () => setMode('edge');
+$('mode-add').onclick = () => setMode('add');
+$('add-type').onchange = e => { S.addType = e.target.value; setMode('add'); };
+$('color-blue').onclick = () => { S.color = 'blue'; renderAll(); };
+$('color-yellow').onclick = () => { S.color = 'yellow'; renderAll(); };
+$('view-rules').onclick = () => { S.view = 'rules'; savePrefs(); renderAll(); };
+$('view-rviz').onclick = () => { S.view = 'rviz'; savePrefs(); renderAll(); };
+$('btn-labels').onclick = () => { S.labels = !S.labels; savePrefs(); renderAll(); };
+$('btn-snap').onclick = () => { S.snap = !S.snap; savePrefs(); renderChrome(); };
+$('btn-fit').onclick = fit;
+$('btn-undo').onclick = undo; $('btn-redo').onclick = redo;
+$('btn-help').onclick = () => $('help').showModal();
+$('banner-reload').onclick = () => { if (confirm('Reload from disk and lose the unsaved changes?')) reload(); };
+$('banner-dismiss').onclick = () => { S.loadedModified = Date.now(); hideBanner(); };
+for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => {
+  for (const x of document.querySelectorAll('.tabs button')) x.classList.toggle('on', x === b);
+  for (const p of document.querySelectorAll('.pane')) p.classList.toggle('on', p.id === `pane-${b.dataset.tab}`);
+  renderYaml();
+};
+$('yaml-apply').onclick = () => {
+  const txt = $('yaml-src').value;
+  const d = YAML.parseDocument(txt);
+  if (d.errors.length) { $('yaml-msg').textContent = d.errors[0].message.split('\n')[0]; $('yaml-msg').style.color = 'var(--danger)'; return; }
+  checkpoint(); setText(txt, { keepHistory: true }); fixSel();
+  $('yaml-msg').textContent = 'Applied.'; $('yaml-msg').style.color = '';
+  renderAll(); refreshImage();
+};
+window.addEventListener('focus', checkDisk);
+window.addEventListener('resize', () => {
+  if (!S.vb) return;
+  const r = svg.getBoundingClientRect(); if (!r.width) return;
+  const cy = S.vb.y + S.vb.h / 2, h = S.vb.w * r.height / r.width;
+  S.vb = { ...S.vb, y: cy - h / 2, h }; applyViewBox();
+});
+window.addEventListener('beforeunload', e => { if (isDirty()) { e.preventDefault(); e.returnValue = ''; } });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => renderSvg());
+
+// ============================================================================================
+// ?file=<url> (read-only, served over http) and ?selftest=1
+// ============================================================================================
+const params = new URLSearchParams(location.search);
+if (params.get('view')) S.view = params.get('view');
+if (params.get('color')) S.color = params.get('color');
+if (params.get('file')) {
+  const url = new URL(params.get('file'), location.href);
+  const r = await fetch(url);
+  await openText(await r.text(), url.pathname.split('/').pop(), { fileUrl: url.href });
+  if (params.get('select')) { S.sel = { kind: 'node', id: params.get('select') }; renderAll(); }
+}
+renderChrome();
+if (params.get('selftest')) runSelfTest();
+
+function runSelfTest() {
+  const out = []; let fails = 0;
+  const eq = (name, got, want) => { const ok = typeof want === 'number' && typeof got === 'number' ? Math.abs(got - want) < 1e-9 : JSON.stringify(got) === JSON.stringify(want); if (!ok) fails++; out.push(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${JSON.stringify(got)}${ok ? '' : ' (want ' + JSON.stringify(want) + ')'}`); };
+  const throws = (name, fn) => { let ok = false; try { fn(); } catch { ok = true; } if (!ok) fails++; out.push(`${ok ? 'ok  ' : 'FAIL'} ${name} throws`); };
+  // same cases as GraphExpression.* in test/test_graph_loader.cpp
+  const c = {};
+  eq('1.5', evalExpr('1.5', c), 1.5); eq('.5', evalExpr('.5', c), 0.5); eq('1e-3', evalExpr('1e-3', c), 0.001);
+  eq('1 + 2 * 3', evalExpr('1 + 2 * 3', c), 7); eq('(1 + 2) * 3', evalExpr('(1 + 2) * 3', c), 9);
+  eq('8 / 4 / 2', evalExpr('8 / 4 / 2', c), 1); eq('1 - 2 - 3', evalExpr('1 - 2 - 3', c), -4);
+  eq('--2', evalExpr('--2', c), 2); eq('2 * -3', evalExpr('2 * -3', c), -6); eq('-(1 + 1)', evalExpr('-(1 + 1)', c), -2);
+  const k = { reach: 0.22, offset_GD: Math.PI };
+  eq('-1.0 + reach', evalExpr('-1.0 + reach', k), -0.78); eq('-pi / 2 + offset_GD', evalExpr('-pi / 2 + offset_GD', k), Math.PI / 2);
+  for (const bad of ['', '1 +', '(1', '1 2', 'reach', '1 / 0', '1 ^ 2']) throws(JSON.stringify(bad), () => evalExpr(bad, c));
+  // expression-preserving shifts
+  eq('shift -1.0 + reach', shiftExpr('-1.0 + reach', 0.05), '-0.95 + reach');
+  eq('shift reach - 1.0', shiftExpr('reach - 1.0', 0.05), 'reach - 0.95');
+  eq('shift reach - 0.02', shiftExpr('reach - 0.02', 0.05), 'reach + 0.03');
+  eq('shift number', shiftExpr(-0.4, 0.1), -0.3);
+  eq('shift to number', shiftExpr('1 + 0', 0.5), '1.5 + 0');
+  eq('shift pi / 2 + offset_GD', shiftExpr('pi / 2 + offset_GD', 0.5), 'pi / 2 + offset_GD + 0.5');
+  eq('shift 0 + offset_BY', shiftExpr('0 + offset_BY', -0.25), '-0.25 + offset_BY');
+  eq('shift 2 * reach', shiftExpr('2 * reach', -0.1), '2 * reach - 0.1');
+  eq('shift 1.325 - reach', shiftExpr('1.325 - reach', -0.025), '1.3 - reach');
+  eq('shift (1 + reach)', shiftExpr('(1 + reach)', 0.1), '(1 + reach) + 0.1');
+  eq('shift 0.2 - offset_billig_X', shiftExpr('-0.2 - offset_billig_X', 0.3), '0.1 - offset_billig_X');
+  eq('numeric string', toYamlValue('0.25'), 0.25);
+  eq('rename', renameInExpr('reach + reach2 - reach', 'reach', 'r'), 'r + reach2 - r');
+  // the loaded file round-trips unchanged (comments and layout kept)
+  if (S.doc) {
+    eq('round-trip', S.doc.toString(STRINGIFY) === S.savedText, true);
+    eq('no errors in the file', S.checks.filter(x => x.level === 'error').map(x => x.msg), []);
+    // editing one coordinate changes exactly one line
+    const m = nodeMaps()[1];
+    const key = m.has('goal') ? 'goal' : 'pos';
+    const before = S.text.split('\n');
+    setExpr(m, key, 0, shiftExpr(scalarOf(m.get(key).items[0]), 0.05)); sync();
+    const after = S.text.split('\n');
+    eq('one line changed', before.filter((l, i) => l !== after[i]).length, 1);
+    eq('same line count', after.length, before.length);
+    // rename an id everywhere, then back
+    const id = idOf(m); renameId(id, 'renamed_for_test'); sync();
+    eq('rename id: no dangling reference', runChecks().filter(x => x.msg.includes('unknown node id')).length, 0);
+    renameId('renamed_for_test', id); sync();
+    // delete a node: its edges and references go away
+    const nEdges = edgesSeq()?.items.length || 0;
+    deleteNode(id); sync();
+    eq('delete: no dangling reference', runChecks().filter(x => x.msg.includes('unknown node id')).length, 0);
+    eq('delete: edges removed', (edgesSeq()?.items.length || 0) < nEdges || nEdges === 0, true);
+    setText(S.savedText); renderAll();
+
+    // simulated mouse: drag node 1 by 40 px, then undo
+    const n1 = nodeMaps()[1], id1 = idOf(n1), kind1 = isAction(n1) ? 'goal' : 'pos';
+    const hnd = svg.querySelector(`[data-node="${CSS.escape(id1)}"][data-kind="${kind1}"]`);
+    const r = hnd.getBoundingClientRect(), cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+    const fire = (target, type, x, y, extra = {}) => target.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0, pointerId: 1, ...extra }));
+    const textBefore = S.text, exprBefore = scalarOf(n1.get(kind1).items[0]);
+    fire(hnd, 'pointerdown', cx, cy); fire(svg, 'pointermove', cx + 20, cy); fire(svg, 'pointermove', cx + 40, cy); fire(svg, 'pointerup', cx + 40, cy);
+    const exprAfter = scalarOf(findNode(id1).get(kind1).items[0]);
+    eq('drag: x changed', exprAfter !== exprBefore, true);
+    eq('drag: symbolic part kept', typeof exprBefore !== 'string' || /[a-z_]/i.test(String(exprAfter)), true);
+    eq('drag: only x changed', S.text.split('\n').filter((l, i) => l !== textBefore.split('\n')[i]).length, 1);
+    eq('drag: on the 5 mm grid', Math.abs(Math.round(evalValue(exprAfter, resolveConstants('blue')) / SNAP_POS) * SNAP_POS - evalValue(exprAfter, resolveConstants('blue'))) < 1e-9, true);
+    eq('drag: one undo step', S.undo.length, 1);
+    undo();
+    eq('undo restores the text', S.text === textBefore, true);
+    redo(); eq('redo', S.text !== textBefore, true); undo();
+
+    // simulated mouse: edge mode, click node 0 then (shift) the last node
+    setMode('edge');
+    const nEdges0 = edgesSeq()?.items.length || 0;
+    const ids = nodeMaps().map(idOf), a = ids[0], b = ids[ids.length - 1];
+    const handleOf = id => svg.querySelector(`[data-node="${CSS.escape(id)}"][data-kind="${isAction(findNode(id)) ? 'goal' : 'pos'}"]`);
+    for (const [id, shift] of [[a, false], [b, true]]) { const hh = handleOf(id); const rr = hh.getBoundingClientRect(); fire(hh, 'pointerdown', rr.x + rr.width / 2, rr.y + rr.height / 2, { shiftKey: shift }); fire(svg, 'pointerup', rr.x + rr.width / 2, rr.y + rr.height / 2); }
+    const last = edgesSeq().items[edgesSeq().items.length - 1];
+    eq('edge mode: one edge added', edgesSeq().items.length, nEdges0 + 1);
+    eq('edge mode: shift = oneway', last.items.map(scalarOf), [a, b, 'oneway']);
+    undo(); setMode('select');
+    eq('back to the saved text', S.text === S.savedText, true);
+  }
+  $('selftest').textContent = `${fails ? 'FAILED' : 'PASSED'} (${fails} failures)\n` + out.join('\n');
+}
+</script>
+</body>
+</html>
