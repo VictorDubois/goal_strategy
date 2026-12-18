@@ -1,6 +1,7 @@
 #include "goal_strategy/goal.h"
 #include "goal_strategy/goal_logic.h"
 #include "goal_strategy/subscriptionCreator.h"
+#include "goal_strategy/ventouseurCote.h"
 #include <std_msgs/msg/float32.hpp>
 
 // #include <std_msgs/msg/uint16.hpp>
@@ -1441,6 +1442,7 @@ void GoalStrat::stateRun()
             break;
 
         case Etape::EtapeType::EMPLACEMENT_MUR:
+
         case Etape::EtapeType::EMPLACEMENT_TOUR:
             // TODO: actuator sequence to build the mur, the tour or the porte
             m_score_match += m_strat_graph->construit(m_strat_graph->getEtapeEnCours());
