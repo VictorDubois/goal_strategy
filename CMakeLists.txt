@@ -76,6 +76,7 @@ add_executable(goal_strategy_node
   src/goal/stepper.cpp
   src/goal/actuators2025.cpp
   src/goal/billig.cpp
+  src/goal/ventouseurCote.cpp
   src/goal/recalage.cpp
 )
 

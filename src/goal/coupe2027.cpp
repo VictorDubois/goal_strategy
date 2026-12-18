@@ -101,8 +101,8 @@ void Coupe2027::etape_type_to_marker(visualization_msgs::msg::Marker& m, Etape* 
         break;
 
     case Etape::EtapeType::CARRIERE_PIERRES:
-        m.scale.x = 0.32f; // size of a pierre
-        m.scale.y = 0.11f;
+        m.scale.x = 0.11f; // size of a pierre
+        m.scale.y = 0.32f;
         m.scale.z = 0.03f;
         m.color.a = 0.5f;
         m.color.r = 0.6f;
@@ -123,7 +123,7 @@ void Coupe2027::etape_type_to_marker(visualization_msgs::msg::Marker& m, Etape* 
         m.type = visualization_msgs::msg::Marker::CYLINDER;
         m.scale.x = 0.2f; // diameter of a tour
         m.scale.y = 0.2f;
-        m.scale.z = 0.01f;
+        m.scale.z = 0.03f;
         m.color.r = 0.5f;
         m.color.g = 0.5f;
         m.color.b = 0.5f;
@@ -345,7 +345,7 @@ int Coupe2027::getScoreEtape(int i)
     if (isTempsRetourBase())
     {
         // TODO: only allow the etapes inside the base (construction, Graal)
-        return l_etape->getEtapeType() == Etape::DEPART ? 10 : 0;
+        return l_etape->getEtapeType() == Etape::GRAAL ? 10 : 0;
     }
 
     switch (l_etape->getEtapeType())
@@ -371,7 +371,9 @@ int Coupe2027::getScoreEtape(int i)
         l_score = m_stock.peutConstruireTour() ? 5 + 1 : 0;
         break;
     case Etape::GRAAL:
-        l_score = 5 + 5 * 4; // TODO: points of the Graal depend on its level (4 = on the robot)
+        // l_score = 5 + 5 * 4; // TODO: points of the Graal depend on its level (4 = on the robot)
+        l_score
+          = 0; // à faire seulement à la fin => on ne peut pas ressortir du chateau avec le graal
         break;
     case Etape::POINT_PASSAGE:
         l_score = 0;

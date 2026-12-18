@@ -4,8 +4,8 @@
 
 #include <atomic>
 #include <math.h>
-#include <mutex>
 #include <memory>
+#include <mutex>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -48,6 +48,7 @@
 #include "goal_strategy/goal_logic.h"
 #include "goal_strategy/publisherCreator.h"
 #include "goal_strategy/subscriptionCreator.h"
+#include "goal_strategy/ventouseurCote.h"
 #include "krabilib/pose.h"
 
 // The distance to a goal (in m)
@@ -286,6 +287,8 @@ private:
     std::shared_ptr<Grabi> m_grabi;
 #elif defined(YEAR_2026)
     std::shared_ptr<Billig> m_billig;
+#elif defined(YEAR_2027)
+    std::shared_ptr<VentouseurCote> m_ventouseur_cote;
 #endif
     // 2027: the actuators of the main robot are not defined yet (TODO)
     bool m_goal_init_done;
@@ -320,11 +323,13 @@ private:
     std::thread m_init_thread;
     std::atomic<bool> m_init_done{ false };
     bool m_init_started = false;
-    rclcpp::CallbackGroup::SharedPtr m_loop_cb_group; // loop() and the services that share its actuators
+    rclcpp::CallbackGroup::SharedPtr
+      m_loop_cb_group; // loop() and the services that share its actuators
 
     // ---- Recalage sur bordures, before the match ----
-    double m_start_x = 0., m_start_y = 0., m_start_theta = 0.; // where the recalage brings the robot back
-    bool m_use_lidar_loc = false;                              // AMCL owns map -> odom
+    double m_start_x = 0., m_start_y = 0.,
+           m_start_theta = 0.;    // where the recalage brings the robot back
+    bool m_use_lidar_loc = false; // AMCL owns map -> odom
     std::atomic<bool> m_recalage_requested{ false };
     std::atomic<bool> m_recalage_busy{ false };
     std::atomic<bool> m_recalage_failed{ false }; // the last recalage failed (diagnostics)

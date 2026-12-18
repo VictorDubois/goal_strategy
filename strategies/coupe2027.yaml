@@ -100,10 +100,12 @@ nodes:
     type: CARRIERE_PIERRES
     goal: [0-reach, -0.5, pi]
     area: [0, -0.5, pi]
+    linked: [carriere_common_fond_from_back]
   - id: carriere_common_publique
     type: CARRIERE_PIERRES
     goal: [0-reach, 0.5, pi]
     area: [0, 0.5, pi]
+    linked: [carriere_common_publique_from_back]
   - id: carriere_them_fond_1
     type: CARRIERE_PIERRES
     goal: [0.25, -0.94+reach, pi/2]
@@ -161,8 +163,6 @@ edges:
   - [emplacement_tour_us_1, emplacement_mur_1]
   - [emplacement_mur_1, carriere_us_publique_2]
   - [carriere_us_publique_2, carriere_them_publique_1]
-  - [carriere_them_publique_2, carriere_them_publique_1]
-  - [carriere_them_fond_2, carriere_them_fond_1]
   - [point_passage_centre, emplacement_tour_1]
   - [carriere_us_fond_1, emplacement_tour_3]
   - [carriere_common_publique, carriere_us_publique_2]
@@ -171,14 +171,14 @@ edges:
   - [carriere_us_fond_2, pp_1]
   - [carriere_us_fond_2, carriere_us_fond_1]
   - [carriere_us_fond_2, emplacement_mur_4]
-  - [pp_3, carriere_them_fond_2]
   - [carriere_them_fond_1, pp_3]
   - [pp_3, pp_2]
   - [pp_3, carriere_them_publique_1]
-  - [carriere_them_publique_2, pp_3]
   - [carriere_common_publique_from_back, pp_3]
   - [carriere_common_fond_from_back, pp_3]
   - [carriere_common_publique_from_back, carriere_them_publique_1]
+  - [carriere_common_publique, emplacement_mur_2]
+  - [carriere_us_publique_2, emplacement_mur_2]
 
 # Drawing hints for the graph editor only (ignored by the robot)
 editor:

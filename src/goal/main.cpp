@@ -1,7 +1,6 @@
 #include "goal_strategy/goal.h"
 #include "goal_strategy/goal_logic.h"
 #include "goal_strategy/subscriptionCreator.h"
-#include "goal_strategy/ventouseurCote.h"
 #include <std_msgs/msg/float32.hpp>
 
 // #include <std_msgs/msg/uint16.hpp>
@@ -684,6 +683,11 @@ GoalStrat::GoalStrat()
                                                                       0 /*mm de haut max*/,
                                                                       -150 /* mm vers le bas min*/);
 
+    m_ventouseur_cote = std::make_shared<VentouseurCote>(Position(Eigen::Vector2d(0.0f, 0.f)),
+                                                         Position(Eigen::Vector2d(0.0f, 0.f)),
+                                                         l_ax12_1,
+                                                         l_pump_1);
+
     m_actuators = Actuators2025(rclcpp::Node::SharedPtr(this, [](rclcpp::Node*) {}),
                                 "actuators2025",
                                 l_servo_grabi_left_most,
@@ -835,6 +839,12 @@ void GoalStrat::updateAX12Info(krabi_msgs::msg::AX12Info::SharedPtr a_ax12_msg, 
                               a_ax12_msg->present_current,
                               a_ax12_msg->moving,
                               id);
+#elif defined(YEAR_2027)
+    m_ventouseur_cote->updateAX12Infos(a_ax12_msg->current_position,
+                                       a_ax12_msg->present_temperature,
+                                       a_ax12_msg->present_current,
+                                       a_ax12_msg->moving,
+                                       id);
 #endif
 }
 
@@ -1275,6 +1285,11 @@ void GoalStrat::stateRun()
         Position positionDeposeThermometre;
         ZoneDeRamassage* l_zone_de_ramassage;
         GardeManger* l_garde_manger;
+#elif defined(YEAR_2027)
+        bool successAlign = true;
+        // bool successGoTo = true;
+        CarrierePierres* l_carriere;
+        EmplacementMur* l_mur;
 #endif
 
         switch (m_strat_graph->getEtapeEnCours()->getEtapeType())
@@ -1438,10 +1453,48 @@ void GoalStrat::stateRun()
 #ifdef YEAR_2027
         case Etape::EtapeType::CARRIERE_PIERRES:
             // TODO: actuator sequence to grab the pierres
+            stopLinear();
+            startAngular();
+
+            l_carriere
+              = static_cast<CarrierePierres*>(m_strat_graph->getEtapeEnCours()->getAction());
+
+            successAlign
+              = alignWithAngleWithTimeout(l_carriere->getGoalPose().getAngle() + Angle(M_PI / 2));
+
+            if (!successAlign)
+            {
+                RCLCPP_WARN_STREAM(this->get_logger(), "Timeout while orienting toward pierres");
+                m_caisse_orient_timeout = true;
+            }
+            else
+            {
+                RCLCPP_INFO_STREAM(this->get_logger(), "Aligned, ready to grab pierres");
+            }
+            m_ventouseur_cote->grab_pierres();
             m_strat_graph->ramassePierres(m_strat_graph->getEtapeEnCours());
             break;
 
         case Etape::EtapeType::EMPLACEMENT_MUR:
+            stopLinear();
+            startAngular();
+
+            l_mur = static_cast<EmplacementMur*>(m_strat_graph->getEtapeEnCours()->getAction());
+            successAlign
+              = alignWithAngleWithTimeout(l_mur->getGoalPose().getAngle() + Angle(M_PI / 2));
+            if (!successAlign)
+            {
+                RCLCPP_WARN_STREAM(this->get_logger(), "Timeout while orienting toward mur");
+                m_caisse_orient_timeout = true;
+            }
+            else
+            {
+                RCLCPP_INFO_STREAM(this->get_logger(), "Aligned, ready to drop mur");
+            }
+
+            m_ventouseur_cote->drop_pierres();
+            m_strat_graph->construit(m_strat_graph->getEtapeEnCours());
+            break;
 
         case Etape::EtapeType::EMPLACEMENT_TOUR:
             // TODO: actuator sequence to build the mur, the tour or the porte
