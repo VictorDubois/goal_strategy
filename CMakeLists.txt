@@ -99,6 +99,7 @@ ament_target_dependencies(goal_strategy_node
 )
 
 ament_target_dependencies(krabilib_strat 
+  ament_index_cpp
   rclcpp 
   tf2_eigen
   tf2_ros
@@ -107,6 +108,7 @@ ament_target_dependencies(krabilib_strat
 
 
 ament_target_dependencies(krabilib 
+  ament_index_cpp
   rclcpp 
   tf2_eigen
   tf2_ros
@@ -124,7 +126,7 @@ if(BUILD_TESTING)
   )
   target_include_directories(test_goal_logic PRIVATE include)
   target_link_libraries(test_goal_logic krabilib_strat krabilib)
-  ament_target_dependencies(test_goal_logic
+  ament_target_dependencies(test_goal_logic ament_index_cpp
     rclcpp geometry_msgs tf2_eigen tf2_ros tf2_geometry_msgs diagnostic_updater std_srvs)
 
   ament_add_gtest(test_geometry
@@ -132,7 +134,7 @@ if(BUILD_TESTING)
   )
   target_include_directories(test_geometry PRIVATE include)
   target_link_libraries(test_geometry krabilib)
-  ament_target_dependencies(test_geometry
+  ament_target_dependencies(test_geometry ament_index_cpp
     rclcpp geometry_msgs tf2_eigen tf2_ros tf2_geometry_msgs diagnostic_updater std_srvs)
 
   # --- Tier 2: seasonal characterization of THIS YEAR's graph ---
@@ -155,7 +157,7 @@ if(BUILD_TESTING)
   )
   target_include_directories(test_mission_graph PRIVATE include)
   target_link_libraries(test_mission_graph krabilib_strat krabilib)
-  ament_target_dependencies(test_mission_graph
+  ament_target_dependencies(test_mission_graph ament_index_cpp
     rclcpp geometry_msgs tf2_eigen tf2_ros tf2_geometry_msgs diagnostic_updater std_srvs)
 
   # --- YAML graph loader: expressions, format, errors + golden dumps of the year graphs ---
@@ -189,6 +191,7 @@ if(BUILD_TESTING)
     src/goal/stepper.cpp
     src/goal/actuators2025.cpp
     src/goal/billig.cpp
+    src/goal/ventouseurCote.cpp
     src/goal/recalage.cpp
   )
   ament_add_gtest(test_goal_strat_node
@@ -197,8 +200,8 @@ if(BUILD_TESTING)
   )
   target_include_directories(test_goal_strat_node PRIVATE include)
   target_link_libraries(test_goal_strat_node krabilib_strat krabilib)
-  ament_target_dependencies(test_goal_strat_node
-    rclcpp ament_index_cpp geometry_msgs std_msgs krabi_msgs visualization_msgs
+  ament_target_dependencies(test_goal_strat_node 
+    rclcpp geometry_msgs std_msgs krabi_msgs visualization_msgs ament_index_cpp
     tf2_eigen tf2_ros tf2_geometry_msgs diagnostic_updater std_srvs)
 
   # --- The recalage bordure, from the service to the end of the sequence, with a fake robot ---
@@ -209,7 +212,7 @@ if(BUILD_TESTING)
   )
   target_include_directories(test_goal_recalage PRIVATE include test)
   target_link_libraries(test_goal_recalage krabilib_strat krabilib)
-  ament_target_dependencies(test_goal_recalage
+  ament_target_dependencies(test_goal_recalage ament_index_cpp
     rclcpp geometry_msgs std_msgs krabi_msgs visualization_msgs
     tf2_eigen tf2_ros tf2_geometry_msgs diagnostic_updater std_srvs)
 endif()
