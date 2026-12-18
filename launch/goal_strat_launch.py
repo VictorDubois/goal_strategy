@@ -38,6 +38,7 @@ def generate_launch_description():
     use_lidar_loc_launch_arg = DeclareLaunchArgument(
         'use_lidar_loc',
         default_value='False'
+    )
     # Strategy graph (YAML), e.g. graph_file:=$PWD/strategies/coupe2027.yaml to try a modified
     # graph without rebuilding. Empty = the file installed with the package.
     graph_file_launch_arg = DeclareLaunchArgument(
