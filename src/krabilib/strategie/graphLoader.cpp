@@ -431,7 +431,8 @@ private:
                     "boost",
                     "linked",
                     "activate_after",
-                    "fin_action" },
+                    "fin_action",
+                    "linked_liaison" },
                   "node");
 
         std::string id = readString(node, "id", true);
@@ -521,6 +522,11 @@ private:
             e->setBoostManuelDeScore(static_cast<float>(readValue(node["boost"])));
         for (int other : readIdList(node["linked"]))
             e->addEtapeLieeParFinirEtape(other);
+        for (size_t i = 0; i < readIdList(node["linked_liaison"]).size(); i += 2)
+        {
+            e->addLiaisonARetirerApresFinirEtape(std::pair<int, int>(
+              readIdList(node["linked_liaison"])[i], readIdList(node["linked_liaison"])[i + 1]));
+        }
         for (int other : readIdList(node["activate_after"]))
             e->addEtapeActiveApres(other);
         if (node["fin_action"])
@@ -609,6 +615,18 @@ std::string fmtPose(const Pose& p)
            + fmt(static_cast<double>(p.getAngle())) + ")";
 }
 
+std::string fmtPairList(const std::vector<std::pair<int, int>>& l)
+{
+    std::string s = "[";
+    for (size_t i = 0; i < l.size(); i++)
+    {
+        if (i > 0)
+            s += ",";
+        s += "(" + std::to_string(l[i].first) + "," + std::to_string(l[i].second) + ")";
+    }
+    return s + "]";
+}
+
 std::string fmtList(const std::vector<int>& l)
 {
     std::string s = "[";
@@ -644,6 +662,7 @@ void dumpGraph(std::ostream& os)
            << " boost=" << fmt(e->getBoostManuelDeScore())
            << " fin=" << e->getNumeroEtapeFinAction()
            << " linked=" << fmtList(e->getEtapesLieesParFinirEtape())
+           << " linked_liaison=" << fmtPairList(e->getLiaisonsARetirerApresFinirEtape())
            << " activate_after=" << fmtList(e->getEtapeActiveApres())
            << " children=" << fmtList(children) << "\n";
     }
