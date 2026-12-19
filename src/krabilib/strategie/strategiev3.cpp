@@ -220,6 +220,12 @@ int StrategieV3::update()
                     Etape::get(l_etape_liee)->finir();
                 }
 
+                for (auto& liaison :
+                     m_tableau_etapes_total[m_etape_en_cours]->getLiaisonsARetirerApresFinirEtape())
+                {
+                    Etape::get(liaison.first)->removeVoisin(liaison.second, true);
+                }
+
                 for (int l_etape_a_activer :
                      m_tableau_etapes_total[m_etape_en_cours]->getEtapeActiveApres())
                 {

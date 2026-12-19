@@ -22,6 +22,7 @@ Etape::Etape(Position position, EtapeType type)
     this->distanceToPotentialObstacle = 5000;
     this->numerosEtapesLieesParFinirEtape.clear();
     this->numerosEtapeActiveApres.clear();
+    this->m_liaisons_a_retirer_apres_fin.clear();
 
     if (idx != ETAPE_INVALID_IDX)
         tableauEtapesTotal[idx] = this;
@@ -328,6 +329,46 @@ void Etape::setAction(MediumLevelAction* action)
 MediumLevelAction* Etape::getAction()
 {
     return this->action;
+}
+
+void Etape::setLiaisonsARetirerApresFinirEtape(std::vector<std::pair<int, int>> liaisons)
+{
+    m_liaisons_a_retirer_apres_fin = liaisons;
+}
+
+std::vector<std::pair<int, int>> Etape::getLiaisonsARetirerApresFinirEtape()
+{
+    return m_liaisons_a_retirer_apres_fin;
+}
+
+void Etape::addLiaisonARetirerApresFinirEtape(std::pair<int, int> liaison)
+{
+    m_liaisons_a_retirer_apres_fin.push_back(liaison);
+}
+
+void Etape::removeVoisin(int voisinIndex, bool autreSens)
+{
+    this->removeVoisin(get(voisinIndex), autreSens);
+}
+
+void Etape::removeVoisin(Etape* voisin, bool autreSens)
+{
+    if (autreSens)
+    {
+        voisin->removeVoisin(this, false);
+    }
+    for (int i = 0; i < nbChildren; i++)
+    {
+        if (children[i] == voisin)
+        {
+            for (int j = i; j < nbChildren - 1; j++)
+            {
+                children[j] = children[j + 1];
+            }
+            nbChildren--;
+            return;
+        }
+    }
 }
 
 void Etape::addVoisin(Etape* newVoisin, bool autreSens)

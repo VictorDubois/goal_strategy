@@ -120,6 +120,27 @@ public:
      * l'est */
     void setEtapesLieesParFinirEtape(std::vector<int> numerosEtapesLieesParFinirEtape);
 
+    void removeVoisins(std::vector<int> voisins, bool autreSens = true);
+
+    void removeVoisin(Etape* voisin, bool autreSens = true);
+
+    void removeVoisin(int voisinIndex, bool autreSens = true);
+
+    /**
+     * @brief Ajoute des liaisons à retirer après la fin de cette étape. Example : ne pas traverser
+     * un mur une fois construit
+     * @param liaisons Vector des liaisons à retirer après la fin de cette étape. Une liaison est
+     * représentée par un pair d'entiers correspondant aux indices des étapes connectées
+     */
+    void setLiaisonsARetirerApresFinirEtape(std::vector<std::pair<int, int>> liaisons);
+
+    std::vector<std::pair<int, int>> getLiaisonsARetirerApresFinirEtape();
+
+    /** @brief Ajoute une liaison à retirer après la fin de cette étape
+     * @param liaison La liaison à ajouter
+     */
+    void addLiaisonARetirerApresFinirEtape(std::pair<int, int> liaison);
+
     /** @brief Renvoi le nombre d'étapes qui doivent être considérées comme finie si celle-ci l'est
      */
     int getNombreEtapesLieesParFinirEtape();
@@ -330,4 +351,6 @@ private:
     float m_boost_manuel_de_score = 0.f;
 
     bool m_robot_vu_ici = false;
+
+    std::vector<std::pair<int, int>> m_liaisons_a_retirer_apres_fin;
 };
