@@ -38,6 +38,7 @@
       --linked: #8e24aa;
       --activate: #2e7d32;
       --fin: #ef6c00;
+      --remove-edge: #00838f;
     }
 
     @media (prefers-color-scheme: dark) {
@@ -57,6 +58,7 @@
         --linked: #d58cf0;
         --activate: #6fcf73;
         --fin: #ffa552;
+        --remove-edge: #4dd0e1;
       }
     }
 
@@ -632,6 +634,7 @@
       The Blue/Yellow switch shows what the robot does on each side, with the per-color constants.
       Node 0 is the starting point. Dashed: <span style="color:var(--linked)">linked</span>,
       <span style="color:var(--activate)">activate after</span>, <span style="color:var(--fin)">fin action</span>.
+      Teal-highlighted: <span style="color:var(--remove-edge)">liaison to remove</span>.
     </p>
     <form method="dialog"><button>Close</button></form>
   </dialog>
@@ -647,7 +650,7 @@
     const BUILTIN = ['DEPART', 'POINT_PASSAGE'];
     const TOP_KEYS = ['year', 'table', 'constants', 'garage', 'nodes', 'edges', 'editor'];
     const NODE_KEYS = ['id', 'type', 'name', 'pos', 'goal', 'area', 'params', 'active', 'boost',
-      'linked', 'activate_after', 'fin_action'];
+      'linked', 'activate_after', 'linked_liaison', 'fin_action'];
     const SNAP_POS = 0.005, SNAP_ANGLE = Math.PI / 12;
     const NS = 'http://www.w3.org/2000/svg';
 
@@ -851,6 +854,23 @@
       if (v != null && !YAML.isCollection(v)) return [String(v)];
       return [];
     }
+    function pairsFromIds(ids) {
+      const pairs = [];
+      for (let i = 0; i + 1 < ids.length; i += 2) pairs.push([ids[i], ids[i + 1]]);
+      return pairs;
+    }
+    const liaisonPairs = m => m ? pairsFromIds(idList(m, 'linked_liaison')) : [];
+    const liaisonKey = (a, b) => JSON.stringify([a, b].sort());
+    function graphLiaisons() {
+      const pairs = [], seen = new Set();
+      for (const e of edgesSeq()?.items || []) {
+        if (!YAML.isSeq(e) || e.items.length < 2) continue;
+        const pair = [String(scalarOf(e.items[0])), String(scalarOf(e.items[1]))];
+        const key = liaisonKey(...pair);
+        if (!seen.has(key)) { seen.add(key); pairs.push(pair); }
+      }
+      return pairs;
+    }
     function flow(value) { return S.doc.createNode(value, { flow: true }); }
     /** Set a key of a node map, keeping the canonical key order for new keys */
     function setKey(m, key, value) {
@@ -873,7 +893,7 @@
       const m = findNode(from); if (!m) return;
       m.set('id', to);
       for (const n of nodeMaps()) {
-        for (const key of ['linked', 'activate_after']) {
+        for (const key of ['linked', 'activate_after', 'linked_liaison']) {
           const ids = idList(n, key);
           if (ids.includes(from)) setIdList(n, key, ids.map(x => (x === from ? to : x)));
         }
@@ -899,6 +919,11 @@
         for (const key of ['linked', 'activate_after']) {
           const ids = idList(n, key);
           if (ids.includes(id)) setIdList(n, key, ids.filter(x => x !== id));
+        }
+        const liaisons = idList(n, 'linked_liaison');
+        if (liaisons.includes(id)) {
+          setIdList(n, 'linked_liaison', pairsFromIds(liaisons)
+            .filter(pair => !pair.includes(id)).flat());
         }
         if (String(n.get('fin_action') ?? '') === id) n.delete('fin_action');
       }
@@ -1012,6 +1037,10 @@
           if (!hints[type]) add('info', `${id}: type ${type} has no drawing hint in editor.types (it must be registered in the C++)`, id);
         }
         for (const key of ['linked', 'activate_after']) for (const ref of idList(m, key)) if (!ids.has(ref)) add('error', `${id}: ${key}: unknown node id '${ref}'`, id);
+        const linkedLiaison = idList(m, 'linked_liaison');
+        if (m.has('linked_liaison') && !YAML.isSeq(m.get('linked_liaison'))) add('error', `${id}: linked_liaison must be a flat list of node IDs in pairs`, id);
+        if (linkedLiaison.length % 2) add('error', `${id}: linked_liaison must contain pairs of node IDs`, id);
+        for (const ref of linkedLiaison) if (!ids.has(ref)) add('error', `${id}: linked_liaison: unknown node id '${ref}'`, id);
         const fin = m.get('fin_action'); if (fin != null && !ids.has(String(fin))) add('error', `${id}: fin_action: unknown node id '${fin}'`, id);
         const act = m.get('active'); if (act != null && typeof act !== 'boolean') add('error', `${id}: 'active' must be true or false`, id);
         if (m.has('boost')) { try { evalValue(scalarOf(m.get('boost', true)), resolveConstants('blue')); } catch (e) { add('error', `${id}: boost: ${e.message}`, id); } }
@@ -1324,7 +1353,7 @@
       const css = getComputedStyle(document.documentElement);
       const v = name => css.getPropertyValue(name).trim();
       const defs = el('defs', {}, svg);
-      for (const [id, col] of [['arrow', v('--edge')], ['arrow-sel', v('--select')], ['arrow-act', v('--activate')], ['arrow-fin', v('--fin')], ['arrow-ink', v('--ink')]]) {
+      for (const [id, col] of [['arrow', v('--edge')], ['arrow-sel', v('--select')], ['arrow-act', v('--activate')], ['arrow-fin', v('--fin')], ['arrow-remove', v('--remove-edge')], ['arrow-ink', v('--ink')]]) {
         const mk = el('marker', { id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 5, markerHeight: 5, orient: 'auto-start-reverse', markerUnits: 'strokeWidth' }, defs);
         el('path', { d: 'M0,1 L9,5 L0,9 z', fill: col }, mk);
       }
@@ -1360,6 +1389,7 @@
       for (const m of nodeMaps()) for (const t of idList(m, 'activate_after')) inactive.add(t);
       const garage = String(S.doc.get('garage') ?? '');
       const selNode = S.sel?.kind === 'node' ? S.sel.id : null;
+      const removeLiaisons = selNode ? liaisonPairs(findNode(selNode)) : [];
 
       // areas (under the edges)
       const gAreas = el('g', {}, svg);
@@ -1385,14 +1415,15 @@
         const oneway = scalarOf(e.items[2]) === 'oneway';
         const sel = S.sel?.kind === 'edge' && S.sel.index === index;
         const touches = selNode && (a.id === selNode || b.id === selNode);
+        const willRemove = removeLiaisons.some(([x, y]) => liaisonKey(x, y) === liaisonKey(a.id, b.id));
         // stop the arrow before the node
         const len = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) || 1;
         const shrink = oneway ? 0.025 / len : 0;
         const end = [pb[0] - (pb[0] - pa[0]) * shrink, pb[1] - (pb[1] - pa[1]) * shrink];
         el('line', {
-          x1: pa[0], y1: pa[1], x2: end[0], y2: end[1], stroke: sel ? v('--select') : v('--edge'), 'stroke-opacity': sel || touches ? 1 : 0.6,
-          'stroke-width': sel ? 0.008 : touches ? 0.006 : 0.004, 'stroke-dasharray': oneway ? '0.02 0.01' : null,
-          'marker-end': oneway ? (sel ? 'url(#arrow-sel)' : 'url(#arrow)') : null
+          x1: pa[0], y1: pa[1], x2: end[0], y2: end[1], stroke: sel ? v('--select') : willRemove ? v('--remove-edge') : v('--edge'), 'stroke-opacity': sel || willRemove || touches ? 1 : 0.6,
+          'stroke-width': sel || willRemove ? 0.008 : touches ? 0.006 : 0.004, 'stroke-dasharray': oneway ? '0.02 0.01' : null,
+          'marker-end': oneway ? (sel ? 'url(#arrow-sel)' : willRemove ? 'url(#arrow-remove)' : 'url(#arrow)') : null
         }, gEdges);
         el('line', { x1: pa[0], y1: pa[1], x2: pb[0], y2: pb[1], class: 'edge-hit', 'data-kind': 'edge', 'data-edge': index }, gEdges);
       });
@@ -1592,6 +1623,28 @@
           list.map(x => h('span', { class: 'chip', title: 'click to select', onclick: () => { S.sel = { kind: 'node', id: x }; renderAll(); } }, x,
             h('button', { title: 'remove', onclick: ev => { ev.stopPropagation(); edit(() => setIdList(m, key, list.filter(y => y !== x))); } }, '×'))), add));
       };
+      const liaisonList = idList(m, 'linked_liaison');
+      const currentLiaisons = liaisonPairs(m);
+      const liaisonAddOptions = graphLiaisons().filter(([a, b]) =>
+        !currentLiaisons.some(pair => liaisonKey(...pair) === liaisonKey(a, b)));
+      const liaisonAdd = h('select', {
+        'data-field': 'linked_liaison',
+        onchange: e => {
+          if (e.target.value === '') return;
+          const pair = liaisonAddOptions[Number(e.target.value)];
+          if (pair) edit(() => setIdList(m, 'linked_liaison', [...liaisonList, ...pair]));
+        }
+      }, h('option', { value: '' }, '+ add edge…'),
+        liaisonAddOptions.map((pair, i) => h('option', { value: i }, `${pair[0]} - ${pair[1]}`)));
+      const liaisonChips = h('div', { class: 'row' },
+        h('label', { title: 'addLiaisonARetirerApresFinirEtape: edge removed when this action finishes' }, 'linked liaison'),
+        h('div', { class: 'chips' },
+          pairsFromIds(liaisonList).map(([a, b], i) => h('span', { class: 'chip' }, `${a} - ${b}`,
+            h('button', {
+              title: 'remove', onclick: () => edit(() => setIdList(m, 'linked_liaison',
+                pairsFromIds(liaisonList).filter((_, j) => j !== i).flat()))
+            }, '×'))),
+          liaisonAdd));
       const boost = m.get('boost');
       const br = boost == null ? null : evalShown(boost, consts);
       pane.append(
@@ -1603,6 +1656,7 @@
             br ? h('div', { class: 'val' + (br.ok ? '' : ' err') }, br.ok ? fmt(br.v) : br.msg) : null)),
         chips('linked', 'addEtapeLieeParFinirEtape: considered done when this one is done'),
         chips('activate_after', 'addEtapeActiveApres: deactivated at start, activated when this one is done'),
+        liaisonChips,
         h('div', { class: 'row' }, h('label', { title: 'setNumeroEtapeFinAction: where the robot is at the end of the action' }, 'fin action'),
           h('select', { 'data-field': 'fin_action', onchange: e => edit(() => { if (e.target.value) setKey(m, 'fin_action', e.target.value); else m.delete('fin_action'); }) },
             h('option', { value: '' }, '— (this node)'), ids.filter(x => x !== id).map(x => h('option', { value: x, selected: String(m.get('fin_action') ?? '') === x }, x)))),
@@ -1971,6 +2025,7 @@
       const out = []; let fails = 0;
       const eq = (name, got, want) => { const ok = typeof want === 'number' && typeof got === 'number' ? Math.abs(got - want) < 1e-9 : JSON.stringify(got) === JSON.stringify(want); if (!ok) fails++; out.push(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${JSON.stringify(got)}${ok ? '' : ' (want ' + JSON.stringify(want) + ')'}`); };
       const throws = (name, fn) => { let ok = false; try { fn(); } catch { ok = true; } if (!ok) fails++; out.push(`${ok ? 'ok  ' : 'FAIL'} ${name} throws`); };
+      eq('linked_liaison groups endpoint pairs', pairsFromIds(['a', 'b', 'c']), [['a', 'b']]);
       // same cases as GraphExpression.* in test/test_graph_loader.cpp
       const c = {};
       eq('1.5', evalExpr('1.5', c), 1.5); eq('.5', evalExpr('.5', c), 0.5); eq('1e-3', evalExpr('1e-3', c), 0.001);
@@ -2007,13 +2062,19 @@
         eq('one line changed', before.filter((l, i) => l !== after[i]).length, 1);
         eq('same line count', after.length, before.length);
         // rename an id everywhere, then back
-        const id = idOf(m); renameId(id, 'renamed_for_test'); sync();
+        const id = idOf(m);
+        const other = nodeMaps().find(n => n !== m);
+        setIdList(other, 'linked_liaison', [id, idOf(other)]);
+        renameId(id, 'renamed_for_test'); sync();
         eq('rename id: no dangling reference', runChecks().filter(x => x.msg.includes('unknown node id')).length, 0);
+        eq('rename: linked_liaison endpoint updated', idList(other, 'linked_liaison')[0], 'renamed_for_test');
         renameId('renamed_for_test', id); sync();
+        setIdList(other, 'linked_liaison', [id, idOf(other)]);
         // delete a node: its edges and references go away
         const nEdges = edgesSeq()?.items.length || 0;
         deleteNode(id); sync();
         eq('delete: no dangling reference', runChecks().filter(x => x.msg.includes('unknown node id')).length, 0);
+        eq('delete: linked_liaison pair removed', idList(other, 'linked_liaison'), []);
         eq('delete: edges removed', (edgesSeq()?.items.length || 0) < nEdges || nEdges === 0, true);
         setText(S.savedText); renderAll();
 
