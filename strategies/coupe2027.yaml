@@ -51,7 +51,8 @@ nodes:
   # The Graal is picked up in the base and carried on top of the robot until the end
   - id: graal
     type: GRAAL
-    goal: [-1.455, 0.15, 0]
+    goal: [reach-1.47, 0.15, 0]
+    area: [-1.47, 0.15, 0]
 
   - id: point_passage_centre
     pos: [-0.925, 0]
@@ -59,22 +60,38 @@ nodes:
     type: EMPLACEMENT_MUR
     goal: [-1.25, reach+0.6, pi/2]
     area: [-1.25, 0.6, pi/2]
+    active: false
+    linked: [emplacement_mur_1_in]
+    activate_after: [emplacement_mur_2, emplacement_mur_2_in]
   - id: emplacement_mur_2
     type: EMPLACEMENT_MUR
     goal: [reach/(1.44)-1+(0.85-0.5)/2, reach/1.44+0.25+(0.6-0.25)/2, colorPi+pi/4*colorMul]
     area: [-1+(0.85-0.5)/2, 0.25+(0.6-0.25)/2, colorPi+pi/4*colorMul]
+    active: false
+    linked: [emplacement_mur_2_in]
+    linked_liaison: [emplacement_tour_us_1, point_passage_centre, emplacement_mur_2, emplacement_mur_2_in]
   - id: emplacement_mur_3
     type: EMPLACEMENT_MUR
     goal: [reach-1+0.35, 0, colorPi]
     area: [-1+0.35, 0, colorPi]
+    active: false
+    linked: [emplacement_mur_3_in]
+    linked_liaison: [pp_2, point_passage_centre, point_passage_centre, emplacement_tour_1, point_passage_centre, pp_1]
   - id: emplacement_mur_4
     type: EMPLACEMENT_MUR
     goal: [reach/1.44-1+(0.85-0.5)/2, -reach/1.44-(0.25+(0.6-0.25)/2), colorPi-pi/4*colorMul]
     area: [-1+(0.85-0.5)/2, -(0.25+(0.6-0.25)/2), colorPi-pi/4*colorMul]
+    active: false
+    linked: [emplacement_mur_4_in]
+    activate_after: [emplacement_mur_3]
+    linked_liaison: [carriere_us_fond_1, base, point_passage_centre, pp_1, emplacement_mur_4, emplacement_mur_4_in]
   - id: emplacement_mur_5
     type: EMPLACEMENT_MUR
     goal: [-1.25, -reach-0.6, -pi/2]
     area: [-1.25, -0.6, -pi/2]
+    active: false
+    linked: [emplacement_mur_5_in]
+    activate_after: [emplacement_mur_4, emplacement_mur_4_in]
   - id: emplacement_tour_1
     type: EMPLACEMENT_TOUR
     goal: [-0.65, 0.25, colorPi+colorMul*pi/8]
@@ -90,8 +107,8 @@ nodes:
     area: [-0.25, -0.94, pi/2]
   - id: carriere_us_publique_1
     type: CARRIERE_PIERRES
-    goal: [-0.25, 0.94-reach, pi/2]
-    area: [-0.25, 0.94, -pi/2]
+    goal: [-0.75, 0.94-reach, -pi/2]
+    area: [-0.75, 0.94, -pi/2]
   - id: carriere_us_publique_2
     type: CARRIERE_PIERRES
     goal: [-0.25, 0.94-reach, -pi/2]
@@ -114,6 +131,7 @@ nodes:
     type: CARRIERE_PIERRES
     goal: [0.75, -0.94+reach, pi/2]
     area: [0.75, -0.94, pi/2]
+    active: false
   - id: carriere_them_publique_1
     type: CARRIERE_PIERRES
     goal: [0.25, 0.94-reach, -pi/2]
@@ -122,6 +140,7 @@ nodes:
     type: CARRIERE_PIERRES
     goal: [0.75, 0.94-reach, -pi/2]
     area: [0.75, 0.94, -pi/2]
+    active: false
   - id: pp_1
     pos: [-0.43, -0.48]
   - id: pp_2
@@ -138,6 +157,41 @@ nodes:
     goal: [0+reach, 0.5, 0]
     area: [0, 0.5, 0]
     linked: [carriere_common_publique]
+  - id: emplacement_mur_5_in
+    type: EMPLACEMENT_MUR
+    goal: [-1.25, reach-0.6, pi/2]
+    area: [-1.25, -0.6, pi/2]
+    linked: [emplacement_mur_5]
+    activate_after: [emplacement_mur_4, emplacement_mur_4_in]
+    linked_liaison: [emplacement_mur_5_in, carriere_us_fond_1]
+  - id: emplacement_mur_4_in
+    type: EMPLACEMENT_MUR
+    goal: [-reach/1.44-1+(0.85-0.5)/2, reach/1.44-(0.25+(0.6-0.25)/2), colorPi-pi/4*colorMul+pi]
+    area: [-1+(0.85-0.5)/2, -(0.25+(0.6-0.25)/2), colorPi-pi/4*colorMul+pi]
+    active: false
+    linked: [emplacement_mur_4]
+    activate_after: [emplacement_mur_3]
+    linked_liaison: [point_passage_centre, pp_1, emplacement_mur_4, emplacement_mur_4_in, carriere_us_fond_1, base, emplacement_mur_5_in, carriere_us_fond_1]
+  - id: emplacement_mur_2_in
+    type: EMPLACEMENT_MUR
+    goal: [-reach/(1.44)-1+(0.85-0.5)/2, -reach/1.44+0.25+(0.6-0.25)/2, colorPi+pi/4*colorMul+pi]
+    area: [-1+(0.85-0.5)/2, 0.25+(0.6-0.25)/2, colorPi+pi/4*colorMul+pi]
+    active: false
+    linked: [emplacement_mur_2]
+    linked_liaison: [carriere_us_publique_1, emplacement_tour_us_1, emplacement_mur_2, emplacement_mur_2_in, emplacement_tour_us_1, point_passage_centre]
+  - id: emplacement_mur_1_in
+    type: EMPLACEMENT_MUR
+    goal: [-1.25, -reach+0.6, -pi/2]
+    area: [-1.25, 0.6, -pi/2]
+    linked: [emplacement_mur_1]
+    activate_after: [emplacement_mur_2, emplacement_mur_2_in]
+  - id: emplacement_mur_3_in
+    type: EMPLACEMENT_MUR
+    goal: [-reach-1+0.35, 0, colorPi+pi]
+    area: [-1+0.35, 0, colorPi+pi]
+    active: false
+    linked: [emplacement_mur_3]
+    linked_liaison: [pp_2, point_passage_centre, point_passage_centre, emplacement_tour_1, point_passage_centre, pp_1]
 
 edges:
   - [base, graal]
@@ -179,6 +233,32 @@ edges:
   - [carriere_common_publique_from_back, carriere_them_publique_1]
   - [carriere_common_publique, emplacement_mur_2]
   - [carriere_us_publique_2, emplacement_mur_2]
+  - [pp_2, point_passage_centre]
+  - [base, emplacement_mur_5_in]
+  - [point_passage_centre, emplacement_mur_5_in]
+  - [emplacement_mur_5_in, carriere_us_fond_1]
+  - [emplacement_mur_4_in, point_passage_centre]
+  - [emplacement_mur_4_in, base]
+  - [emplacement_mur_4_in, emplacement_mur_5_in]
+  - [emplacement_mur_2_in, point_passage_centre]
+  - [emplacement_mur_2_in, emplacement_mur_1_in]
+  - [emplacement_mur_1_in, base]
+  - [emplacement_mur_2_in, base]
+  - [emplacement_mur_2, carriere_us_publique_1]
+  - [carriere_us_publique_2, carriere_us_publique_1]
+  - [carriere_us_publique_1, emplacement_mur_1]
+  - [carriere_us_publique_1, emplacement_tour_us_1]
+  - [carriere_them_fond_2, carriere_them_fond_1]
+  - [carriere_them_publique_2, carriere_them_publique_1]
+  - [emplacement_mur_4_in, emplacement_mur_3_in]
+  - [emplacement_mur_3_in, base]
+  - [emplacement_mur_3_in, graal]
+  - [emplacement_mur_3_in, emplacement_mur_2_in]
+  - [emplacement_mur_3_in, base]
+  - [carriere_common_fond, emplacement_mur_3]
+  - [emplacement_mur_4, emplacement_mur_4_in]
+  - [emplacement_mur_2, emplacement_mur_2_in]
+  - [emplacement_tour_1, carriere_us_publique_2]
 
 # Drawing hints for the graph editor only (ignored by the robot)
 editor:
