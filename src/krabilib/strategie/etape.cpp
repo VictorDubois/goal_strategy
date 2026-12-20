@@ -226,9 +226,9 @@ std::vector<int> Etape::getEtapesLieesParFinirEtape()
     return this->numerosEtapesLieesParFinirEtape;
 }
 
-void Etape::addEtapeLieeParFinirEtape(int numerosEtapeLieesParFinirEtape)
+void Etape::addEtapeLieeParFinirEtape(int numeroEtapeLieeParFinirEtape)
 {
-    this->numerosEtapesLieesParFinirEtape.push_back(numerosEtapeLieesParFinirEtape);
+    this->numerosEtapesLieesParFinirEtape.push_back(numeroEtapeLieeParFinirEtape);
 }
 
 std::vector<int> Etape::getEtapeActiveApres()
