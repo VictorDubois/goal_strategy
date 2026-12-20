@@ -446,10 +446,10 @@ void GoalStrat::goToNextMission()
     RCLCPP_INFO_STREAM(this->get_logger(),
                        "New intermediate: " << m_strat_graph->getEtapeEnCours()->getNumero()
                                             << ", which is a "
-                                            << m_strat_graph->getEtapeEnCours()->getEtapeType());
+                                            << m_strat_graph->getEtapeEnCours()->getName());
     RCLCPP_INFO_STREAM(this->get_logger(),
                        "New objective: " << m_strat_graph->getGoal()->getNumero() << ", which is a "
-                                         << m_strat_graph->getGoal()->getEtapeType());
+                                         << m_strat_graph->getGoal()->getName());
 
     // Long actions
     if (false)
