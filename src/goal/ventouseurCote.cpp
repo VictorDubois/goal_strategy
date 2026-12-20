@@ -4,7 +4,7 @@
 #include <thread>
 
 #define AX12_IN 200
-#define AX12_OUT 500
+#define AX12_OUT 550
 
 VentouseurCote::VentouseurCote(Position a_relative_position_in_front,
                                Position a_relative_position_inside,

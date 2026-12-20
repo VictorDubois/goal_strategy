@@ -672,7 +672,7 @@ GoalStrat::GoalStrat()
     auto l_pump_2 = std::make_shared<Pump>(false, true);
     auto l_pump_3 = std::make_shared<Pump>(false, true);
     auto l_pump_4 = std::make_shared<Pump>(false, true);
-    auto l_ax12_1 = std::make_shared<AX12>(l_high_speed, 0);
+    auto l_ax12_1 = std::make_shared<AX12>(l_high_speed, 200);
     auto l_ax12_2 = std::make_shared<AX12>(l_high_speed, 0);
     auto l_ax12_3 = std::make_shared<AX12>(l_high_speed, 0);
     auto l_ax12_4 = std::make_shared<AX12>(l_high_speed, 0);
